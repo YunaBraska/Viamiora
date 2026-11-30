@@ -13,6 +13,10 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
+#include <QSslCertificate>
+#include <QSslConfiguration>
+#include <QSslKey>
+#include <QSslServer>
 #include <QUrlQuery>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -881,7 +885,6 @@ private slots:
         QVERIFY(directory.isValid());
         const auto certificatePath = directory.filePath(QStringLiteral("certificate.pem"));
         const auto keyPath = directory.filePath(QStringLiteral("key.pem"));
-        const auto logPath = directory.filePath(QStringLiteral("invitations.json"));
         QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
             QStringLiteral("req"), QStringLiteral("-x509"), QStringLiteral("-newkey"),
             QStringLiteral("rsa:2048"), QStringLiteral("-nodes"), QStringLiteral("-keyout"),
@@ -889,39 +892,28 @@ private slots:
             QStringLiteral("1"), QStringLiteral("-subj"), QStringLiteral("/CN=127.0.0.1"),
             QStringLiteral("-addext"), QStringLiteral("subjectAltName=IP:127.0.0.1")}), 0);
 
-        QProcess server;
-        struct StopServer {
-            QProcess &process;
-            ~StopServer() {
-                if (process.state() != QProcess::NotRunning) {
-                    process.kill();
-                    process.waitForFinished(3000);
-                }
-            }
-        } stopServer{server};
-        server.setProcessChannelMode(QProcess::SeparateChannels);
-        const auto start = QDateTime::currentDateTimeUtc().addDays(2);
-        server.start(QStringLiteral("/usr/bin/python3"), {QStringLiteral("-u"),
-            QStringLiteral(VIAMIORA_SOURCE_DIR "/tests/fake_portal.py"), certificatePath,
-            keyPath, logPath, start.toString(Qt::ISODateWithMs),
-            start.addSecs(3600).toString(Qt::ISODateWithMs), QStringLiteral(VIAMIORA_VERSION)});
-        QVERIFY(server.waitForStarted(3000));
-        QElapsedTimer startup;
-        startup.start();
-        while (!server.canReadLine() && server.state() != QProcess::NotRunning && startup.elapsed() < 7000) {
-            QTest::qWait(50);
-        }
-        QVERIFY2(server.canReadLine(), qPrintable(QStringLiteral("Local HTTPS fixture did not announce a port: %1 (%2)")
-            .arg(QString::fromUtf8(server.readAllStandardError()).trimmed(), server.errorString())));
-        bool validPort = false;
-        const auto port = QString::fromUtf8(server.readLine().trimmed()).toInt(&validPort);
-        QVERIFY(validPort && port > 0);
+        const auto certificates = QSslCertificate::fromPath(certificatePath);
+        QCOMPARE(certificates.size(), 1);
+        QFile keyFile(keyPath);
+        QVERIFY(keyFile.open(QIODevice::ReadOnly));
+        const QSslKey key(&keyFile, QSsl::Rsa);
+        QVERIFY(!key.isNull());
+
+        auto tls = QSslConfiguration::defaultConfiguration();
+        tls.setLocalCertificate(certificates.first());
+        tls.setPrivateKey(key);
+        QSslServer server;
+        server.setSslConfiguration(tls);
+        const QSignalSpy handshakes(&server, &QSslServer::startedEncryptionHandshake);
+        QVERIFY(handshakes.isValid());
+        QVERIFY2(server.listen(QHostAddress::LocalHost), qPrintable(server.errorString()));
 
         PortalConfig config(directory.filePath(QStringLiteral("settings.ini")));
-        QVERIFY(config.setPortalUrl(QStringLiteral("https://127.0.0.1:%1").arg(port)));
+        QVERIFY(config.setPortalUrl(QStringLiteral("https://127.0.0.1:%1").arg(server.serverPort())));
         PortalSession session(config);
         session.signIn(QStringLiteral("creator@example.invalid"), QStringLiteral("local-password"));
         QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 7000);
+        QVERIFY(!handshakes.isEmpty());
         QVERIFY(!session.signedIn());
         QVERIFY(session.status().contains(QStringLiteral("Secure connection failed")));
     }
