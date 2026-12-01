@@ -87,6 +87,7 @@ private slots:
                               QDateTime::currentMSecsSinceEpoch() + 7200000, 1, QStringLiteral("123456"));
         QVERIFY(!session.creatingMeeting());
         QVERIFY(session.creationStatus().contains(QStringLiteral("Check the meeting details")));
+        QVERIFY(!session.inviteToMeeting(42, {QStringLiteral("guest@example.invalid")}, {}));
     }
 
     void configuredSignInStartsWithoutCrashing() {
@@ -275,18 +276,29 @@ private slots:
         const QByteArray html = R"(<form><input type="text" name="message_title" value="Team &amp; guests" required><div data-value="&lt;p&gt;Join &amp;amp; ready&lt;/p&gt;" data-name="message"></div></form>)";
         QCOMPARE(MeetingInvitation::subjectFromForm(html), QStringLiteral("Team & guests"));
         QCOMPARE(MeetingInvitation::bodyFromForm(html), QStringLiteral("<p>Join &amp; ready</p>"));
+        QCOMPARE(MeetingInvitation::bodyFromForm(QByteArrayLiteral(
+            "<div data-name=\"message\" data-value=\"&lt;p&gt;Join&lt;/p&gt;\n"
+            "&lt;p&gt;&lt;a href=&quot;https://meet.example.invalid/room&quot;&gt;Open meeting&lt;/a&gt;"
+            "&lt;/p&gt;\"></div>")),
+            QStringLiteral("<p>Join</p>\n<p><a href=\"https://meet.example.invalid/room\">"
+                           "Open meeting</a></p>"));
         const auto body = MeetingInvitation::requestBody(
             QByteArrayLiteral("test-csrf"),
             {QStringLiteral("one@example.invalid"), QStringLiteral("two@example.invalid")},
             QStringLiteral("Team & guests"), MeetingInvitation::bodyFromForm(html));
         const QUrlQuery query(QString::fromUtf8(body));
-        QCOMPARE(query.queryItemValue(QStringLiteral("emails")), QStringLiteral("one@example.invalid two@example.invalid"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("emails")), QStringLiteral("one@example.invalid,two@example.invalid"));
         QCOMPARE(query.queryItemValue(QStringLiteral("message_title")), QStringLiteral("Team & guests"));
         QCOMPARE(query.queryItemValue(QStringLiteral("message")), QStringLiteral("<p>Join &amp; ready</p>"));
         QCOMPARE(query.queryItemValue(QStringLiteral("csrfmiddlewaretoken")), QStringLiteral("test-csrf"));
         QVERIFY(MeetingInvitation::subjectFromForm(QByteArrayLiteral("<html>Sign in</html>")).isEmpty());
         QVERIFY(MeetingInvitation::subjectFromForm(QByteArrayLiteral(
             "<form><input name='message_title' required></form>")).isEmpty());
+        QCOMPARE(MeetingInvitation::subjectFromForm(QByteArrayLiteral(
+            "<form><input name='message_title' required></form>"), QStringLiteral("Review meeting")),
+            QStringLiteral("Review meeting"));
+        QVERIFY(MeetingInvitation::subjectFromForm(QByteArrayLiteral(
+            "<form><input name='different_title' required></form>"), QStringLiteral("Review meeting")).isEmpty());
         QVERIFY(MeetingInvitation::bodyFromForm(QByteArrayLiteral("<html>Sign in</html>")).isEmpty());
     }
 
@@ -305,16 +317,70 @@ private slots:
     }
 
     void localHttpsJourneySignsInBooksInvitesSharesAndSignsOut() {
-        const auto certificatePath = qEnvironmentVariable("VIAMIORA_TEST_TRUSTED_CERTIFICATE");
-        const auto keyPath = qEnvironmentVariable("VIAMIORA_TEST_TRUSTED_KEY");
-        if (certificatePath.isEmpty() || keyPath.isEmpty()) {
-            QSKIP("Set VIAMIORA_TEST_TRUSTED_CERTIFICATE and VIAMIORA_TEST_TRUSTED_KEY to run the portal journey.");
-        }
-        QVERIFY(QFile::exists(certificatePath));
-        QVERIFY(QFile::exists(keyPath));
         QCoreApplication::setApplicationVersion(QStringLiteral(VIAMIORA_VERSION));
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
+        const auto certificatePath = directory.filePath(QStringLiteral("certificate.pem"));
+        const auto keyPath = directory.filePath(QStringLiteral("key.pem"));
+        const auto caPath = directory.filePath(QStringLiteral("ca.pem"));
+        const auto caKeyPath = directory.filePath(QStringLiteral("ca-key.pem"));
+        const auto caConfigPath = directory.filePath(QStringLiteral("ca.cnf"));
+        const auto requestPath = directory.filePath(QStringLiteral("server.csr"));
+        const auto extensionsPath = directory.filePath(QStringLiteral("server.ext"));
+        QFile caConfig(caConfigPath);
+        QVERIFY(caConfig.open(QIODevice::WriteOnly));
+        const auto caSettings = QByteArrayLiteral("[req]\n"
+            "prompt=no\n"
+            "distinguished_name=dn\n"
+            "x509_extensions=v3_ca\n"
+            "[dn]\n"
+            "CN=Viamiora Local Test CA\n"
+            "[v3_ca]\n"
+            "basicConstraints=critical,CA:TRUE\n"
+            "keyUsage=critical,keyCertSign,cRLSign\n"
+            "subjectKeyIdentifier=hash\n");
+        QCOMPARE(caConfig.write(caSettings), caSettings.size());
+        caConfig.close();
+        QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
+            QStringLiteral("req"), QStringLiteral("-x509"), QStringLiteral("-newkey"),
+            QStringLiteral("rsa:2048"), QStringLiteral("-nodes"), QStringLiteral("-keyout"),
+            caKeyPath, QStringLiteral("-out"), caPath, QStringLiteral("-days"),
+            QStringLiteral("1"), QStringLiteral("-config"), caConfigPath,
+            QStringLiteral("-extensions"), QStringLiteral("v3_ca")}), 0);
+        QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
+            QStringLiteral("req"), QStringLiteral("-new"), QStringLiteral("-newkey"),
+            QStringLiteral("rsa:2048"), QStringLiteral("-nodes"), QStringLiteral("-keyout"),
+            keyPath, QStringLiteral("-out"), requestPath, QStringLiteral("-subj"),
+            QStringLiteral("/CN=127.0.0.1")}), 0);
+        QFile extensions(extensionsPath);
+        QVERIFY(extensions.open(QIODevice::WriteOnly));
+        const auto serverExtensions = QByteArrayLiteral("subjectAltName=IP:127.0.0.1\n"
+            "basicConstraints=critical,CA:FALSE\n"
+            "keyUsage=critical,digitalSignature,keyEncipherment\n"
+            "extendedKeyUsage=serverAuth\n");
+        QCOMPARE(extensions.write(serverExtensions), serverExtensions.size());
+        extensions.close();
+        QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
+            QStringLiteral("x509"), QStringLiteral("-req"), QStringLiteral("-in"),
+            requestPath, QStringLiteral("-CA"), caPath, QStringLiteral("-CAkey"),
+            caKeyPath, QStringLiteral("-CAcreateserial"), QStringLiteral("-out"),
+            certificatePath, QStringLiteral("-days"), QStringLiteral("1"),
+            QStringLiteral("-extfile"), extensionsPath}), 0);
+        QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
+            QStringLiteral("verify"), QStringLiteral("-purpose"), QStringLiteral("sslserver"),
+            QStringLiteral("-CAfile"), caPath, certificatePath}), 0);
+        QFile certificateFile(caPath);
+        QVERIFY(certificateFile.open(QIODevice::ReadOnly));
+        const QSslCertificate certificate(certificateFile.readAll());
+        QVERIFY(!certificate.isNull());
+        const auto originalSsl = QSslConfiguration::defaultConfiguration();
+        struct RestoreSsl {
+            QSslConfiguration configuration;
+            ~RestoreSsl() { QSslConfiguration::setDefaultConfiguration(configuration); }
+        } restoreSsl{originalSsl};
+        auto trustedSsl = originalSsl;
+        trustedSsl.addCaCertificate(certificate);
+        QSslConfiguration::setDefaultConfiguration(trustedSsl);
         const auto logPath = directory.filePath(QStringLiteral("invitations.json"));
         const auto start = QDateTime(QDate::currentDate().addDays(2), QTime(10, 0),
                                      QTimeZone::systemTimeZone());
@@ -718,6 +784,28 @@ private slots:
         QCOMPARE(removalCount.readAll(), QByteArray("4"));
         removalCount.close();
         QVERIFY(crossOriginRemoval.remove());
+        QFile emptyUpcoming(directory.filePath(QStringLiteral("empty-upcoming")));
+        QVERIFY(emptyUpcoming.open(QIODevice::WriteOnly));
+        emptyUpcoming.close();
+        session.refreshMeetings();
+        QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 7000);
+        QVERIFY(session.meetings().isEmpty());
+        QSignalSpy invitationsSubmitted(&session, &PortalSession::invitationsSubmitted);
+        QVERIFY(session.inviteToMeeting(321,
+            {QStringLiteral("newguest@example.invalid"), username},
+            {QStringLiteral("newmoderator@example.invalid")}));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.inviting() && !session.linksBusy(), 7000);
+        QCOMPARE(invitationsSubmitted.size(), 1);
+        QCOMPARE(session.meetingLinks().value(QStringLiteral("participants")).toList().size(), 1);
+        QCOMPARE(session.meetingLinks().value(QStringLiteral("moderators")).toList().size(), 2);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto addedInvitations = QJsonDocument::fromJson(log.readAll()).object();
+        log.close();
+        QCOMPARE(addedInvitations.value(QStringLiteral("participant")).toArray().size(), 1);
+        QCOMPARE(addedInvitations.value(QStringLiteral("moderator")).toArray().size(), 1);
+        QVERIFY(emptyUpcoming.remove());
+        session.refreshMeetings();
+        QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 7000);
         QFile malformedDetail(directory.filePath(QStringLiteral("malformed-detail-json")));
         QVERIFY(malformedDetail.open(QIODevice::WriteOnly));
         malformedDetail.close();
@@ -851,9 +939,10 @@ private slots:
         QCOMPARE(detailCount.readAll(), firstDetailCount);
         detailCount.close();
         QVERIFY(unresolvedMeeting.remove());
-        QVERIFY(log.open(QIODevice::ReadOnly));
-        const auto invitationsBeforeClientSubject = log.readAll();
-        log.close();
+        QFile invitationPosts(directory.filePath(QStringLiteral("invitation-post-count")));
+        QVERIFY(invitationPosts.open(QIODevice::ReadOnly));
+        const auto invitationsBeforeClientSubject = invitationPosts.readAll().toInt();
+        invitationPosts.close();
         QFile clientSubject(directory.filePath(QStringLiteral("client-side-invitation-subject")));
         QVERIFY(clientSubject.open(QIODevice::WriteOnly));
         clientSubject.close();
@@ -862,11 +951,91 @@ private slots:
                               {QStringLiteral("newguest@example.invalid")}, {}, QStringLiteral("654321"));
         QTRY_COMPARE_WITH_TIMEOUT(created.size(), 3, 7000);
         QTRY_VERIFY_WITH_TIMEOUT(!session.inviting() && !session.creatingMeeting(), 7000);
-        QVERIFY(session.invitationStatus().contains(QStringLiteral("Add them in the portal")));
-        QVERIFY(log.open(QIODevice::ReadOnly));
-        QCOMPARE(log.readAll(), invitationsBeforeClientSubject);
-        log.close();
+        QCOMPARE(session.invitationStatus(), QStringLiteral("Invitations submitted."));
+        QVERIFY(invitationPosts.open(QIODevice::ReadOnly));
+        QVERIFY(invitationPosts.readAll().toInt() > invitationsBeforeClientSubject);
+        invitationPosts.close();
         QVERIFY(clientSubject.remove());
+
+        session.fetchMeetingLinks(321);
+        QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
+        QVERIFY(session.meetingLinks().value(QStringLiteral("canReschedule")).toBool());
+        const auto participantsBeforeReschedule = session.meetingLinks().value(QStringLiteral("participants")).toList();
+        const auto moderatorsBeforeReschedule = session.meetingLinks().value(QStringLiteral("moderators")).toList();
+        const auto movedStart = start.addSecs(2 * 3600);
+        const auto movedEnd = end.addSecs(2 * 3600);
+        QVERIFY(!session.rescheduleMeeting(999, movedStart.toMSecsSinceEpoch(), movedEnd.toMSecsSinceEpoch()));
+        QVERIFY(!session.rescheduleMeeting(321, end.toMSecsSinceEpoch(), start.toMSecsSinceEpoch()));
+        QFile rebookPosts(directory.filePath(QStringLiteral("rebook-post-count")));
+        QVERIFY(!rebookPosts.exists());
+        QFile externalSource(directory.filePath(QStringLiteral("external-meeting-source")));
+        QVERIFY(externalSource.open(QIODevice::WriteOnly));
+        externalSource.close();
+        QVERIFY(session.rescheduleMeeting(321, movedStart.toMSecsSinceEpoch(), movedEnd.toMSecsSinceEpoch()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.rescheduling(), 7000);
+        QVERIFY(session.rescheduleStatus().contains(QStringLiteral("cannot be changed")));
+        QVERIFY(!rebookPosts.exists());
+        QVERIFY(externalSource.remove());
+        QFile brokenForm(directory.filePath(QStringLiteral("broken-rebook-form")));
+        QVERIFY(brokenForm.open(QIODevice::WriteOnly));
+        brokenForm.close();
+        QVERIFY(session.rescheduleMeeting(321, movedStart.toMSecsSinceEpoch(), movedEnd.toMSecsSinceEpoch()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.rescheduling(), 7000);
+        QVERIFY(session.rescheduleStatus().contains(QStringLiteral("cannot be changed")));
+        QVERIFY(!rebookPosts.exists());
+        QVERIFY(brokenForm.remove());
+        QFile crossOriginForm(directory.filePath(QStringLiteral("cross-origin-rebook-form")));
+        QVERIFY(crossOriginForm.open(QIODevice::WriteOnly));
+        crossOriginForm.close();
+        QVERIFY(session.rescheduleMeeting(321, movedStart.toMSecsSinceEpoch(), movedEnd.toMSecsSinceEpoch()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.rescheduling(), 7000);
+        QVERIFY(session.rescheduleStatus().contains(QStringLiteral("cannot be changed")));
+        QVERIFY(!rebookPosts.exists());
+        QVERIFY(crossOriginForm.remove());
+        QFile differentTime(directory.filePath(QStringLiteral("different-rebook-time")));
+        QVERIFY(differentTime.open(QIODevice::WriteOnly));
+        differentTime.close();
+        QVERIFY(session.rescheduleMeeting(321, movedStart.toMSecsSinceEpoch(), movedEnd.toMSecsSinceEpoch()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.rescheduling(), 7000);
+        QVERIFY(session.rescheduleStatus().contains(QStringLiteral("cannot be changed")));
+        QVERIFY(!rebookPosts.exists());
+        QVERIFY(differentTime.remove());
+        QFile rejectedRebook(directory.filePath(QStringLiteral("reject-rebook-post")));
+        QVERIFY(rejectedRebook.open(QIODevice::WriteOnly));
+        rejectedRebook.close();
+        QVERIFY(session.rescheduleMeeting(321, movedStart.toMSecsSinceEpoch(), movedEnd.toMSecsSinceEpoch()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.rescheduling(), 7000);
+        QVERIFY(session.rescheduleStatus().contains(QStringLiteral("cannot be changed")));
+        QVERIFY(rebookPosts.open(QIODevice::ReadOnly));
+        QCOMPARE(rebookPosts.readAll(), QByteArray("1"));
+        rebookPosts.close();
+        QVERIFY(rejectedRebook.remove());
+        QFile unconfirmedRebook(directory.filePath(QStringLiteral("pretend-rebook-success")));
+        QVERIFY(unconfirmedRebook.open(QIODevice::WriteOnly));
+        unconfirmedRebook.close();
+        QVERIFY(session.rescheduleMeeting(321, movedStart.toMSecsSinceEpoch(), movedEnd.toMSecsSinceEpoch()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.rescheduling(), 7000);
+        QVERIFY(session.rescheduleStatus().contains(QStringLiteral("not confirmed")));
+        QVERIFY(unconfirmedRebook.remove());
+        QFile clientSideRebook(directory.filePath(QStringLiteral("client-side-rebook-form")));
+        QVERIFY(clientSideRebook.open(QIODevice::WriteOnly));
+        clientSideRebook.close();
+        QVERIFY(session.rescheduleMeeting(321, movedStart.toMSecsSinceEpoch(), movedEnd.toMSecsSinceEpoch()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.rescheduling() && !session.busy(), 7000);
+        QCOMPARE(session.rescheduleStatus(), QStringLiteral("Time updated."));
+        QCOMPARE(session.meetingLinks().value(QStringLiteral("startMs")).toLongLong(),
+                 movedStart.toMSecsSinceEpoch());
+        QCOMPARE(QDateTime::fromString(session.meetings().first().toMap().value(
+                     QStringLiteral("start")).toString(), Qt::ISODate).toMSecsSinceEpoch(),
+                 movedStart.toMSecsSinceEpoch());
+        QCOMPARE(session.meetingLinks().value(QStringLiteral("participants")).toList(), participantsBeforeReschedule);
+        QCOMPARE(session.meetingLinks().value(QStringLiteral("moderators")).toList(), moderatorsBeforeReschedule);
+        QVERIFY(rebookPosts.open(QIODevice::ReadOnly));
+        QCOMPARE(rebookPosts.readAll(), QByteArray("3"));
+        rebookPosts.close();
+        QVERIFY(clientSideRebook.remove());
+        QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("rest-update-attempt"))));
+
         QVERIFY(CredentialStore::remove(origin, username, nullptr));
         QVERIFY(expireOnce.open(QIODevice::WriteOnly));
         expireOnce.close();

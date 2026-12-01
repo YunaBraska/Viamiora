@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QRegularExpression>
+#include <QTextDocument>
 #include <QUrlQuery>
 
 QString MeetingBooking::formAction(const QByteArray &html) {
@@ -15,6 +16,76 @@ QString MeetingBooking::formAction(const QByteArray &html) {
     auto path = attribute.captured(2);
     path.replace(QStringLiteral("&amp;"), QStringLiteral("&"));
     return path.size() <= 2048 ? path : QString();
+}
+
+bool MeetingBooking::hasRescheduleLink(const QByteArray &html, const QUrl &origin, int meetingId) {
+    static const QRegularExpression link(QStringLiteral(R"REGEX(<a\b[^>]*\bhref\s*=\s*(['"])(.*?)\1)REGEX"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    auto matches = link.globalMatch(QString::fromUtf8(html));
+    while (matches.hasNext()) {
+        auto address = matches.next().captured(2);
+        address.replace(QStringLiteral("&amp;"), QStringLiteral("&"));
+        if (address.size() > 2048) continue;
+        const QUrl target = origin.resolved(QUrl(address));
+        if (target.scheme() == origin.scheme() && target.host() == origin.host() &&
+            target.port(443) == origin.port(443) &&
+            target.path() == QStringLiteral("/meeting/%1/rebook/").arg(meetingId) &&
+            QUrlQuery(target).queryItemValue(QStringLiteral("popup")) == QStringLiteral("1"))
+            return true;
+    }
+    return false;
+}
+
+std::optional<MeetingBooking::RescheduleForm> MeetingBooking::rescheduleForm(const QByteArray &html) {
+    const auto source = QString::fromUtf8(html);
+    static const QRegularExpression formTag(QStringLiteral(R"(<form\b[^>]*>)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression postMethod(QStringLiteral(R"REGEX(\bmethod\s*=\s*(['"])post\1)REGEX"),
+                                               QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression inputTag(QStringLiteral(R"(<input\b[^>]*>)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression nameAttribute(QStringLiteral(R"REGEX(\bname\s*=\s*(['"])(.*?)\1)REGEX"),
+                                                   QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression valueAttribute(QStringLiteral(R"REGEX(\bvalue\s*=\s*(['"])(.*?)\1)REGEX"),
+                                                    QRegularExpression::CaseInsensitiveOption);
+    const auto form = formTag.match(source);
+    if (!form.hasMatch() || !postMethod.match(form.captured()).hasMatch()) return std::nullopt;
+    const auto end = source.indexOf(QStringLiteral("</form>"), form.capturedEnd(), Qt::CaseInsensitive);
+    if (end < 0) return std::nullopt;
+    RescheduleForm result;
+    result.action = formAction(html);
+    QStringList dates;
+    const auto body = source.mid(form.capturedEnd(), end - form.capturedEnd());
+    const bool usesDatePicker = body.contains(QStringLiteral("data-vue=\"DateTimePicker\"")) &&
+                                body.contains(QStringLiteral("data-single=\"true\""));
+    auto inputs = inputTag.globalMatch(body);
+    while (inputs.hasNext()) {
+        const auto tag = inputs.next().captured();
+        const auto name = nameAttribute.match(tag).captured(2);
+        QTextDocument decoded;
+        decoded.setHtml(valueAttribute.match(tag).captured(2));
+        const auto value = decoded.toPlainText();
+        if (name == QStringLiteral("csrfmiddlewaretoken")) result.csrf = value;
+        else if (name == QStringLiteral("recurring")) result.recurring = value;
+        else if (name == QStringLiteral("title")) result.title = value;
+        else if (name == QStringLiteral("date")) dates.append(value);
+    }
+    if (dates.size() == 3) {
+        result.date = dates[0];
+        result.start = dates[1];
+        result.end = dates[2];
+    }
+    result.dynamicDatePicker = usesDatePicker && dates.isEmpty();
+    if (result.action.isEmpty() || result.action.size() > 2048 ||
+        result.csrf.isEmpty() || result.csrf.size() > 512 ||
+        result.recurring.size() > 128 ||
+        result.title.isEmpty() || result.title.size() > 100 ||
+        (dates.size() != 3 && !result.dynamicDatePicker) ||
+        (!result.dynamicDatePicker &&
+         (!QDate::fromString(result.date, Qt::ISODate).isValid() ||
+          !QTime::fromString(result.start, QStringLiteral("HH:mm")).isValid() ||
+          !QTime::fromString(result.end, QStringLiteral("HH:mm")).isValid()))) return std::nullopt;
+    return result;
 }
 
 QString MeetingBooking::initialPin(const QByteArray &html) {

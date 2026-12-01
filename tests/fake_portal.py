@@ -89,7 +89,8 @@ class Handler(BaseHTTPRequestHandler):
                 fail_once.unlink()
                 self.send(503, "Temporarily unavailable")
                 return
-            meetings = [dict(meeting) for meeting in self.server.meetings]
+            meetings = ([] if self.server.log_path.with_name("empty-upcoming").exists()
+                        else [dict(meeting) for meeting in self.server.meetings])
             if meetings and self.server.log_path.with_name("calendar-title-newline").exists():
                 meetings[0]["title"] = "Review\r\nATTENDEE:mailto:unexpected@example.invalid"
             if self.server.log_path.with_name("include-unresolvable-meeting").exists():
@@ -122,19 +123,21 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send(200, '<form action="/book/?wizard=1&amp;wizard_current=1&amp;wizard_total=3">'
                           '<input name="initial-pin" value="5678"><input name="lobby_pin"></form>')
-        elif path == "/meeting/321/invite/":
+        elif path in ("/meeting/321/invite/", "/meeting/323/invite/"):
             if "wizard_current" in url.query:
                 self.send(200, "Next step")
             elif self.server.log_path.with_name("client-side-invitation-subject").exists():
                 self.send(200, '<form><input name="message_title" required>'
-                          '<div data-name="message" data-value="&lt;p&gt;Join&lt;/p&gt;"></div></form>')
+                          '<div data-name="message" data-value="&lt;p&gt;Join&lt;/p&gt;\n'
+                          '&lt;p&gt;Use the link&lt;/p&gt;"></div></form>')
             else:
                 self.send(200, '<form><input name="message_title" value="Invitation">'
                           '<div data-name="message" data-value="&lt;p&gt;Join&lt;/p&gt;"></div></form>')
         elif path in ("/meeting/321/invite/moderator/", "/meeting/323/invite/moderator/"):
             if self.server.log_path.with_name("client-side-invitation-subject").exists():
                 self.send(200, '<form><input name="message_title" required>'
-                          '<div data-name="message" data-value="&lt;p&gt;Join&lt;/p&gt;"></div></form>')
+                          '<div data-name="message" data-value="&lt;p&gt;Join&lt;/p&gt;\n'
+                          '&lt;p&gt;Use the link&lt;/p&gt;"></div></form>')
             else:
                 self.send(200, '<form><input name="message_title" value="Moderator invitation">'
                           '<div data-name="message" data-value="&lt;p&gt;Join&lt;/p&gt;"></div></form>')
@@ -157,8 +160,42 @@ class Handler(BaseHTTPRequestHandler):
                           '<input type="hidden" name="confirm" value="remove-now">'
                           f'<strong>{escape(invite["email"])}</strong>'
                           '<button type="submit">Remove</button></form>')
-        elif path == "/meeting/321/":
-            self.send(200, "Meeting details")
+        elif path == "/meeting/321/rebook/":
+            count_path = self.server.log_path.with_name("rebook-form-count")
+            previous = int(count_path.read_text()) if count_path.exists() else 0
+            count_path.write_text(str(previous + 1))
+            if self.server.log_path.with_name("broken-rebook-form").exists():
+                self.send(200, '<form method="post"><input name="renamed-time"></form>')
+                return
+            current = datetime.fromisoformat(self.server.start)
+            finish = datetime.fromisoformat(self.server.end)
+            action = ("https://other.invalid/rebook/" if self.server.log_path.with_name(
+                "cross-origin-rebook-form").exists() else path + "?popup=1&amp;recurring=None")
+            displayed = (current + timedelta(hours=1) if self.server.log_path.with_name(
+                "different-rebook-time").exists() else current)
+            if self.server.log_path.with_name("client-side-rebook-form").exists():
+                self.send(200, f'<form action="{action}" method="post">'
+                    '<input name="csrfmiddlewaretoken" value="test-csrf">'
+                    '<input name="recurring" value="None">'
+                    '<input name="title" value="Local journey">'
+                    '<div data-vue="DateTimePicker" data-value="[]" data-single="true"></div>'
+                    '</form>')
+                return
+            self.send(200, f'<form action="{action}" method="post">'
+                '<input name="csrfmiddlewaretoken" value="test-csrf">'
+                '<input name="recurring" value="None">'
+                '<input name="title" value="Local journey">'
+                f'<input name="date" value="{displayed:%Y-%m-%d}">'
+                f'<input name="date_start" value="{current:%Y-%m-%d}">'
+                f'<input name="date" value="{displayed:%H:%M}">'
+                f'<input name="time_start" value="{current:%H:%M}">'
+                f'<input name="date" value="{finish:%H:%M}">'
+                f'<input name="time_stop" value="{finish:%H:%M}"></form>')
+        elif path in ("/meeting/321/", "/meeting/323/"):
+            link = ('<a href="/meeting/321/rebook/?popup=1">Reschedule</a>'
+                    if path == "/meeting/321/" and self.server.source == "portal" and not self.server.log_path.with_name(
+                        "external-meeting-source").exists() else "")
+            self.send(200, "Meeting details" + link)
         elif path == "/api/v1/meeting/321/":
             slow_detail = self.server.log_path.with_name("slow-detail").exists()
             if slow_detail:
@@ -173,6 +210,7 @@ class Handler(BaseHTTPRequestHandler):
             portal_guest_link = self.server.log_path.with_name("portal-guest-link").exists()
             wrong_moderator_pin = self.server.log_path.with_name("wrong-moderator-pin").exists()
             self.send(200, json.dumps({"meeting": {"id": 321,
+                "title": "Local journey", "ts_start": self.server.start, "ts_stop": self.server.end,
                 "pin": "0047", "lobby_pin": "0782",
                 "description": "Agenda\nReview the next release.",
                 "full_url": host + ("/meeting/321/" if portal_guest_link else "/webapp/#/?conference=guest"),
@@ -282,17 +320,66 @@ class Handler(BaseHTTPRequestHandler):
                 "url": "/meeting/321/"}]
             self.send(302, headers=(("Location", "/meeting/321/invite/?wizard=1&wizard_current=2&wizard_total=3"),))
             return
-        if url.path in ("/meeting/321/invite/", "/meeting/321/invite/moderator/",
-                        "/meeting/323/invite/moderator/"):
+        if url.path == "/meeting/321/rebook/":
+            count_path = self.server.log_path.with_name("rebook-post-count")
+            previous = int(count_path.read_text()) if count_path.exists() else 0
+            count_path.write_text(str(previous + 1))
+            origin = f"https://127.0.0.1:{self.server.server_port}"
+            if (self.headers.get("Origin") != origin
+                    or self.headers.get("Referer") != origin + "/meeting/321/rebook/?popup=1"
+                    or self.headers.get("X-CSRFToken") != "test-csrf"
+                    or self.headers.get("Content-Type") != "application/x-www-form-urlencoded"
+                    or form.get("csrfmiddlewaretoken") != ["test-csrf"]
+                    or form.get("recurring") != ["None"]
+                    or form.get("title") != ["Local journey"]
+                    or len(form.get("date", [])) != 3
+                    or form.get("date_start") != [form["date"][0]]
+                    or form.get("time_start") != [form["date"][1]]
+                    or form.get("time_stop") != [form["date"][2]]):
+                self.send(400, "Invalid reschedule")
+                return
+            if self.server.log_path.with_name("reject-rebook-post").exists():
+                self.send(400, "Time unavailable")
+                return
+            current = datetime.fromisoformat(self.server.start)
+            proposed = datetime.fromisoformat(form["date_start"][0] + "T" + form["time_start"][0])
+            finish = datetime.fromisoformat(form["date_start"][0] + "T" + form["time_stop"][0])
+            if proposed.date() != current.date() or finish <= proposed:
+                self.send(400, "Invalid time")
+                return
+            if not self.server.log_path.with_name("pretend-rebook-success").exists():
+                self.server.start = proposed.replace(tzinfo=current.tzinfo).isoformat()
+                self.server.end = finish.replace(tzinfo=current.tzinfo).isoformat()
+                self.server.meetings = [dict(meeting, ts_start=self.server.start, ts_stop=self.server.end)
+                                        for meeting in self.server.meetings]
+            self.send(302, headers=(("Location", "/meeting/321/"),))
+            return
+        if url.path in ("/meeting/321/invite/", "/meeting/323/invite/",
+                        "/meeting/321/invite/moderator/", "/meeting/323/invite/moderator/"):
             meeting_id = int(url.path.split("/")[2])
             role = "moderator" if url.path.endswith("/moderator/") else "participant"
-            self.server.invitations[role] = form.get("emails", [""])[0].split()
+            addresses = form.get("emails", [""])[0].split(",")
+            if (form.get("csrfmiddlewaretoken") != ["test-csrf"]
+                    or not addresses
+                    or any(not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
+                           for email in addresses)
+                    or not form.get("message_title", [""])[0].strip()
+                    or not form.get("message", [""])[0].strip()
+                    or (self.server.log_path.with_name("client-side-invitation-subject").exists()
+                        and form.get("message", [""])[0]
+                        != "<p>Join</p>\n<p>Use the link</p>")):
+                self.send(400, "Invalid invitation")
+                return
+            self.server.invitations[role] = addresses
             for email in self.server.invitations[role]:
                 if not any(item["email"].casefold() == email.casefold()
                            for item in self.server.detail_invites):
                     self.server.detail_invites.append({"id": 19 + len(self.server.detail_invites),
                         "email": email, "is_moderator": role == "moderator"})
             self.server.log_path.write_text(json.dumps(self.server.invitations))
+            count_path = self.server.log_path.with_name("invitation-post-count")
+            previous = int(count_path.read_text()) if count_path.exists() else 0
+            count_path.write_text(str(previous + 1))
             self.send(302, headers=(("Location", f"/meeting/{meeting_id}/"),))
             return
         if re.fullmatch(r"/meeting/321/invite/\d+/remove/", url.path):
@@ -318,12 +405,22 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send(404)
 
+    def do_PUT(self):
+        if self.authenticated() and urlparse(self.path).path == "/api/v1/meeting/321/":
+            self.server.log_path.with_name("rest-update-attempt").touch()
+            self.server.source = "outlook"
+            self.send(200, json.dumps({"status": "ok", "meeting": {"id": 321}}),
+                      "application/json")
+            return
+        self.send(404)
+
 
 def main():
     certificate, key, log_path, start, end, version = sys.argv[1:]
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.meetings = []
     server.rest_meeting = None
+    server.source = "portal"
     server.invitations = {}
     server.detail_invites = [
         {"id": 17, "email": "participant@example.invalid", "is_moderator": False},
