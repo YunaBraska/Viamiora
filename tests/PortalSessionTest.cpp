@@ -324,15 +324,29 @@ private slots:
         const auto keyPath = directory.filePath(QStringLiteral("key.pem"));
         const auto caPath = directory.filePath(QStringLiteral("ca.pem"));
         const auto caKeyPath = directory.filePath(QStringLiteral("ca-key.pem"));
+        const auto caConfigPath = directory.filePath(QStringLiteral("ca.cnf"));
         const auto requestPath = directory.filePath(QStringLiteral("server.csr"));
         const auto extensionsPath = directory.filePath(QStringLiteral("server.ext"));
+        QFile caConfig(caConfigPath);
+        QVERIFY(caConfig.open(QIODevice::WriteOnly));
+        const auto caSettings = QByteArrayLiteral("[req]\n"
+            "prompt=no\n"
+            "distinguished_name=dn\n"
+            "x509_extensions=v3_ca\n"
+            "[dn]\n"
+            "CN=Viamiora Local Test CA\n"
+            "[v3_ca]\n"
+            "basicConstraints=critical,CA:TRUE\n"
+            "keyUsage=critical,keyCertSign,cRLSign\n"
+            "subjectKeyIdentifier=hash\n");
+        QCOMPARE(caConfig.write(caSettings), caSettings.size());
+        caConfig.close();
         QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
             QStringLiteral("req"), QStringLiteral("-x509"), QStringLiteral("-newkey"),
             QStringLiteral("rsa:2048"), QStringLiteral("-nodes"), QStringLiteral("-keyout"),
             caKeyPath, QStringLiteral("-out"), caPath, QStringLiteral("-days"),
-            QStringLiteral("1"), QStringLiteral("-subj"), QStringLiteral("/CN=Viamiora Local Test CA"),
-            QStringLiteral("-addext"), QStringLiteral("basicConstraints=critical,CA:TRUE"),
-            QStringLiteral("-addext"), QStringLiteral("keyUsage=critical,keyCertSign,cRLSign")}), 0);
+            QStringLiteral("1"), QStringLiteral("-config"), caConfigPath,
+            QStringLiteral("-extensions"), QStringLiteral("v3_ca")}), 0);
         QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
             QStringLiteral("req"), QStringLiteral("-new"), QStringLiteral("-newkey"),
             QStringLiteral("rsa:2048"), QStringLiteral("-nodes"), QStringLiteral("-keyout"),
