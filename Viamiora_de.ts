@@ -830,6 +830,42 @@
         <source>Retry</source>
         <translation>Erneut versuchen</translation>
     </message>
+    <message>
+        <source>Change time</source>
+        <translation>Zeit ändern</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Speichern…</translation>
+    </message>
+    <message>
+        <source>Save time</source>
+        <translation>Zeit speichern</translation>
+    </message>
+    <message>
+        <source>Close invitations</source>
+        <translation>Einladungen schließen</translation>
+    </message>
+    <message>
+        <source>Invite people</source>
+        <translation>Personen einladen</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Senden…</translation>
+    </message>
+    <message>
+        <source>Send invitations</source>
+        <translation>Einladungen senden</translation>
+    </message>
+    <message>
+        <source>Enter a valid time.</source>
+        <translation>Bitte eine gültige Uhrzeit eingeben.</translation>
+    </message>
+    <message>
+        <source>Choose a future time.</source>
+        <translation>Bitte eine zukünftige Uhrzeit wählen.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingStatus</name>
@@ -1157,6 +1193,26 @@
         <location filename="src/PortalSessionBooking.cpp" line="190"/>
         <source>Some invitations could not be sent here. Add them in the portal.</source>
         <translation>Einige Einladungen konnten hier nicht gesendet werden. Füge sie im Portal hinzu.</translation>
+    </message>
+    <message>
+        <source>Time change was not confirmed. Check the portal.</source>
+        <translation>Die Zeitänderung wurde nicht bestätigt. Bitte im Portal prüfen.</translation>
+    </message>
+    <message>
+        <source>Time updated.</source>
+        <translation>Zeit geändert.</translation>
+    </message>
+    <message>
+        <source>Choose a future time and try again.</source>
+        <translation>Bitte eine zukünftige Uhrzeit wählen und erneut versuchen.</translation>
+    </message>
+    <message>
+        <source>Time cannot be changed here. Open the portal.</source>
+        <translation>Die Zeit kann hier nicht geändert werden. Bitte das Portal öffnen.</translation>
+    </message>
+    <message>
+        <source>Choose someone who has not been invited yet.</source>
+        <translation>Bitte eine Person wählen, die noch nicht eingeladen wurde.</translation>
     </message>
 </context>
 <context>

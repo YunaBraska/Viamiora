@@ -51,7 +51,7 @@ QVariantList parseMeetingList(const QJsonArray &results, PortalConfig &config,
 }
 
 void PortalSession::refreshMeetings() {
-    if (!m_signedIn || m_busy || m_creatingMeeting) {
+    if (!m_signedIn || m_busy || m_creatingMeeting || m_rescheduling) {
         if (!m_signedIn) {
             m_status = tr("Sign in to see upcoming meetings.");
             emit changed();
@@ -165,7 +165,7 @@ void PortalSession::loadMeetingWeek(const QString &firstDay, const QString &last
 
 bool PortalSession::refreshMeetingsIfDue(bool inactive) {
     const auto now = QDateTime::currentMSecsSinceEpoch();
-    if (!m_signedIn || m_busy || m_creatingMeeting || m_automaticRefreshDueAtMs == 0 ||
+    if (!m_signedIn || m_busy || m_creatingMeeting || m_rescheduling || m_automaticRefreshDueAtMs == 0 ||
         now < m_automaticRefreshDueAtMs ||
         (inactive && now - m_lastMeetingFetchAtMs < 15 * 60 * 1000)) return false;
     refreshMeetings();
@@ -314,7 +314,8 @@ void PortalSession::fetchMeetings() {
         emit changed();
         if (confirmedCreation) {
             emit meetingCreated(confirmedId, confirmedCreation->title);
-            sendInvitations(confirmedId, confirmedCreation->invitees, confirmedCreation->moderators);
+            sendInvitations(confirmedId, confirmedCreation->title,
+                            confirmedCreation->invitees, confirmedCreation->moderators);
         }
     });
 }

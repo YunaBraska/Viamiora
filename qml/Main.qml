@@ -468,6 +468,10 @@ ApplicationWindow {
     property string shareTime: ""
     property string sharePortalUrl: ""
     property int shareMeetingId: 0
+    property bool detailInviteOpen: false
+    property string detailInviteError: ""
+    property bool rescheduleOpen: false
+    property string rescheduleInputError: ""
     property int pendingJoinMeetingId: 0
     property string shareCopyStatus: ""
     property var calendarDetail: ({})
@@ -535,6 +539,12 @@ ApplicationWindow {
     }
 
     function showMeetingLinks(item) {
+        detailInviteOpen = false
+        detailInviteError = ""
+        rescheduleOpen = false
+        rescheduleInputError = ""
+        detailInvitees.clear()
+        detailModerators.clear()
         shareTitle = item.title
         shareTime = item.start && item.end ? meetingTime(item) + "–" +
             Qt.formatDateTime(new Date(item.end), "HH:mm") : ""
@@ -543,6 +553,40 @@ ApplicationWindow {
         shareCopyStatus = ""
         section = Main.View.MeetingDetails
         appWindow.portalSession.fetchMeetingLinks(item.id)
+    }
+
+    function openReschedule() {
+        const links = portalSession.meetingLinks
+        const start = new Date(links.startMs)
+        const end = new Date(links.endMs)
+        if (isNaN(start.getTime()) || isNaN(end.getTime())) return
+        rescheduleStart.editText = Qt.formatTime(start, "HH:mm")
+        rescheduleEnd.editText = Qt.formatTime(end, "HH:mm")
+        rescheduleInputError = ""
+        rescheduleOpen = true
+    }
+
+    function submitReschedule() {
+        const startText = rescheduleStart.editText.trim()
+        const endText = rescheduleEnd.editText.trim()
+        const timePattern = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
+        if (!timePattern.test(startText) || !timePattern.test(endText)) {
+            rescheduleInputError = qsTr("Enter a valid time.")
+            return
+        }
+        const day = new Date(portalSession.meetingLinks.startMs)
+        const begin = new Date(day.getFullYear(), day.getMonth(), day.getDate(),
+                               Number(startText.slice(0, 2)), Number(startText.slice(3)))
+        const finish = new Date(day.getFullYear(), day.getMonth(), day.getDate(),
+                                Number(endText.slice(0, 2)), Number(endText.slice(3)))
+        if (Qt.formatTime(begin, "HH:mm") !== startText ||
+            Qt.formatTime(finish, "HH:mm") !== endText ||
+            begin.getTime() <= Date.now() || finish.getTime() <= begin.getTime()) {
+            rescheduleInputError = qsTr("Choose a future time.")
+            return
+        }
+        rescheduleInputError = ""
+        portalSession.rescheduleMeeting(shareMeetingId, begin.getTime(), finish.getTime())
     }
 
     function showCalendarDetails(item) {
@@ -763,6 +807,17 @@ ApplicationWindow {
             const created = appWindow.portalSession.meetings.find(item => item.id === id)
             appWindow.showMeetingLinks(created || { id: id, title: title })
         }
+        function onInvitationsSubmitted(id) {
+            if (id !== appWindow.shareMeetingId) return
+            detailInvitees.clear()
+            detailModerators.clear()
+            appWindow.detailInviteOpen = false
+        }
+        function onMeetingRescheduled(id) {
+            if (id !== appWindow.shareMeetingId) return
+            appWindow.rescheduleOpen = false
+            appWindow.rescheduleInputError = ""
+        }
     }
 
     Timer {
@@ -976,10 +1031,23 @@ ApplicationWindow {
     }
     Connections {
         target: appWindow.portalSession
-        function onMeetingsChanged() { appWindow.resolveOverviewMatches() }
+        function onMeetingsChanged() {
+            appWindow.resolveOverviewMatches()
+            if (appWindow.section !== Main.View.MeetingDetails) return
+            const meeting = appWindow.portalSession.meetings.find(item => item.id === appWindow.shareMeetingId)
+            if (meeting && meeting.start && meeting.end)
+                appWindow.shareTime = appWindow.meetingTime(meeting) + "–" +
+                    Qt.formatDateTime(new Date(meeting.end), "HH:mm")
+        }
         function onLinksChanged() {
+            const links = appWindow.portalSession.meetingLinks
+            if (appWindow.section === Main.View.MeetingDetails && links.id === appWindow.shareMeetingId &&
+                links.startMs > 0 && links.endMs > 0)
+                appWindow.shareTime = Qt.formatDateTime(new Date(links.startMs), "ddd, d MMM · HH:mm") + "–" +
+                    Qt.formatDateTime(new Date(links.endMs), "HH:mm")
             if (appWindow.portalSession.linksBusy || appWindow.pendingJoinMeetingId <= 0 ||
-                appWindow.pendingJoinMeetingId !== appWindow.shareMeetingId) return
+                appWindow.pendingJoinMeetingId !== appWindow.shareMeetingId ||
+                links.id !== appWindow.shareMeetingId) return
             appWindow.pendingJoinMeetingId = 0
             const address = appWindow.portalSession.meetingLinks.participantUrl || ""
             if (address.includes("/webapp/")) appWindow.openMeetingLink(address, appWindow.shareTitle)
@@ -1099,14 +1167,14 @@ ApplicationWindow {
                 anchors.margins: 16
                 spacing: 8
                 Item { Layout.preferredHeight: 22 }
-                PrimaryAction { text: qsTr("+  New meeting"); Layout.fillWidth: true; onClicked: appWindow.openSchedule() }
+                PrimaryAction { text: qsTr("+  New meeting"); Layout.fillWidth: true; enabled: !appWindow.portalSession.rescheduling; onClicked: appWindow.openSchedule() }
                 Item { Layout.preferredHeight: 8 }
-                NavAction { symbol: "◫"; label: qsTr("Overview"); Layout.fillWidth: true; selected: appWindow.section === Main.View.Overview; onClicked: appWindow.section = Main.View.Overview }
-                NavAction { symbol: "▶"; label: qsTr("Return to meeting"); Layout.fillWidth: true; visible: appWindow.pendingBrowserUrl !== ""; emphasized: true; onClicked: appWindow.section = Main.View.Video }
-                NavAction { symbol: "⚙"; label: qsTr("Settings"); Layout.fillWidth: true; selected: appWindow.section === Main.View.Settings; onClicked: appWindow.section = Main.View.Settings }
-                NavAction { symbol: "ⓘ"; label: qsTr("About"); Layout.fillWidth: true; selected: appWindow.section === Main.View.About; onClicked: appWindow.section = Main.View.About }
+                NavAction { symbol: "◫"; label: qsTr("Overview"); Layout.fillWidth: true; selected: appWindow.section === Main.View.Overview; enabled: !appWindow.portalSession.rescheduling; onClicked: appWindow.section = Main.View.Overview }
+                NavAction { symbol: "▶"; label: qsTr("Return to meeting"); Layout.fillWidth: true; visible: appWindow.pendingBrowserUrl !== ""; emphasized: true; enabled: !appWindow.portalSession.rescheduling; onClicked: appWindow.section = Main.View.Video }
+                NavAction { symbol: "⚙"; label: qsTr("Settings"); Layout.fillWidth: true; selected: appWindow.section === Main.View.Settings; enabled: !appWindow.portalSession.rescheduling; onClicked: appWindow.section = Main.View.Settings }
+                NavAction { symbol: "ⓘ"; label: qsTr("About"); Layout.fillWidth: true; selected: appWindow.section === Main.View.About; enabled: !appWindow.portalSession.rescheduling; onClicked: appWindow.section = Main.View.About }
                 Item { Layout.fillHeight: true }
-                NavAction { label: qsTr("Sign out"); Layout.fillWidth: true; destructive: true; enabled: !appWindow.portalSession.busy && !appWindow.portalSession.creatingMeeting && !appWindow.portalSession.inviting; onClicked: appWindow.portalSession.signOut() }
+                NavAction { label: qsTr("Sign out"); Layout.fillWidth: true; destructive: true; enabled: !appWindow.portalSession.busy && !appWindow.portalSession.creatingMeeting && !appWindow.portalSession.inviting && !appWindow.portalSession.rescheduling; onClicked: appWindow.portalSession.signOut() }
                 LinkAction { text: qsTr("↗  Open portal"); Layout.fillWidth: true; onClicked: Qt.openUrlExternally(appWindow.portalConfig.portalUrl) }
             }
         }
@@ -1810,9 +1878,44 @@ ApplicationWindow {
                     x: Math.max(28, (detailsScroll.availableWidth - width) / 2)
                     spacing: 12
                     Item { Layout.preferredHeight: 12 }
-                    Button { objectName: "meetingDetailsBack"; text: qsTr("‹ Overview"); enabled: !appWindow.portalSession.inviting; onClicked: appWindow.section = Main.View.Overview }
+                    Button { objectName: "meetingDetailsBack"; text: qsTr("‹ Overview"); enabled: !appWindow.portalSession.inviting && !appWindow.portalSession.rescheduling; onClicked: appWindow.section = Main.View.Overview }
                     SelectableText { text: appWindow.shareTitle; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.fillWidth: true; wrapMode: TextEdit.Wrap }
                     SelectableText { visible: appWindow.shareTime !== ""; text: appWindow.shareTime; color: appWindow.muted; Layout.fillWidth: true }
+                    LinkAction {
+                        visible: appWindow.portalSession.meetingLinks.canReschedule === true && !appWindow.rescheduleOpen
+                        enabled: !appWindow.portalSession.rescheduling
+                        text: qsTr("Change time")
+                        onClicked: appWindow.openReschedule()
+                    }
+                    ColumnLayout {
+                        visible: appWindow.rescheduleOpen && appWindow.portalSession.meetingLinks.canReschedule === true
+                        Layout.fillWidth: true
+                        spacing: 8
+                        SelectableText { text: Qt.formatDate(new Date(appWindow.portalSession.meetingLinks.startMs), "ddd, d MMM yyyy"); color: appWindow.ink; font.weight: Font.DemiBold }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                SelectableText { text: qsTr("Starts"); color: appWindow.muted }
+                                ComboBox { id: rescheduleStart; editable: true; Layout.fillWidth: true; model: appWindow.timeSlots; Accessible.name: qsTr("Start time") }
+                            }
+                            SelectableText { text: "→"; color: appWindow.muted; font.pixelSize: 20; Layout.alignment: Qt.AlignBottom; Layout.bottomMargin: 7 }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                SelectableText { text: qsTr("Ends"); color: appWindow.muted }
+                                ComboBox { id: rescheduleEnd; editable: true; Layout.fillWidth: true; model: appWindow.timeSlots; Accessible.name: qsTr("End time") }
+                            }
+                        }
+                        SelectableText { visible: appWindow.rescheduleInputError !== ""; text: appWindow.rescheduleInputError; color: appWindow.errorColor; Layout.fillWidth: true }
+                        SelectableText { visible: appWindow.portalSession.rescheduleStatus !== ""; text: appWindow.portalSession.rescheduleStatus; color: appWindow.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Item { Layout.fillWidth: true }
+                            Button { text: qsTr("Cancel"); enabled: !appWindow.portalSession.rescheduling; onClicked: appWindow.rescheduleOpen = false }
+                            PrimaryAction { text: appWindow.portalSession.rescheduling ? qsTr("Saving…") : qsTr("Save time"); enabled: !appWindow.portalSession.rescheduling; onClicked: appWindow.submitReschedule() }
+                        }
+                    }
+                    SelectableText { visible: !appWindow.rescheduleOpen && appWindow.portalSession.rescheduleStatus !== ""; text: appWindow.portalSession.rescheduleStatus; color: appWindow.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     ExpandableDescription { description: appWindow.portalSession.meetingLinks.description || "" }
                     BusyIndicator { running: appWindow.portalSession.linksBusy; visible: running }
                     SelectableText { visible: appWindow.portalSession.linkStatus !== ""; text: appWindow.portalSession.linkStatus; color: appWindow.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
@@ -1911,6 +2014,40 @@ ApplicationWindow {
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                    LinkAction {
+                        visible: appWindow.portalSession.meetingLinks.canChange === true
+                        enabled: !appWindow.portalSession.rescheduling && !appWindow.portalSession.inviting
+                        text: appWindow.detailInviteOpen ? qsTr("Close invitations") : qsTr("Invite people")
+                        onClicked: appWindow.detailInviteOpen = !appWindow.detailInviteOpen
+                    }
+                    ColumnLayout {
+                        visible: appWindow.detailInviteOpen && appWindow.portalSession.meetingLinks.canChange === true
+                        Layout.fillWidth: true
+                        spacing: 8
+                        AddressEntry { id: detailInvitees; role: qsTr("Invitees"); Layout.fillWidth: true }
+                        AddressEntry { id: detailModerators; role: qsTr("Moderators"); Layout.fillWidth: true }
+                        SelectableText {
+                            visible: appWindow.detailInviteError !== ""
+                            text: appWindow.detailInviteError
+                            color: appWindow.errorColor
+                            Layout.fillWidth: true
+                        }
+                        PrimaryAction {
+                            text: appWindow.portalSession.inviting ? qsTr("Sending…") : qsTr("Send invitations")
+                            enabled: !appWindow.portalSession.inviting && !appWindow.portalSession.busy &&
+                                     !appWindow.portalSession.creatingMeeting && !appWindow.portalSession.linksBusy &&
+                                     !appWindow.portalSession.rescheduling
+                            onClicked: {
+                                if (!detailInvitees.commitPending() || !detailModerators.commitPending()) {
+                                    appWindow.detailInviteError = qsTr("Check the email addresses.")
+                                    return
+                                }
+                                appWindow.detailInviteError = ""
+                                appWindow.portalSession.inviteToMeeting(appWindow.shareMeetingId,
+                                    detailInvitees.selectedEmails, detailModerators.selectedEmails)
                             }
                         }
                     }

@@ -32,7 +32,7 @@ std::optional<MeetingInvitation::Recipients> MeetingInvitation::normalizeRecipie
     return result;
 }
 
-QString MeetingInvitation::subjectFromForm(const QByteArray &html) {
+QString MeetingInvitation::subjectFromForm(const QByteArray &html, const QString &fallbackTitle) {
     static const QRegularExpression inputs(QStringLiteral(R"(<input\b[^>]*>)"),
                                            QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression name(QStringLiteral(R"REGEX(\bname\s*=\s*(['"])message_title\1)REGEX"),
@@ -45,11 +45,14 @@ QString MeetingInvitation::subjectFromForm(const QByteArray &html) {
         const auto tag = match.next().captured();
         if (!name.match(tag).hasMatch()) continue;
         const auto attribute = value.match(tag);
-        if (!attribute.hasMatch()) return {};
-        QTextDocument text;
-        text.setHtml(attribute.captured(2));
-        const auto subject = text.toPlainText().trimmed();
-        return subject.size() <= 300 ? subject : QString();
+        if (attribute.hasMatch()) {
+            QTextDocument text;
+            text.setHtml(attribute.captured(2));
+            const auto subject = text.toPlainText().trimmed();
+            if (!subject.isEmpty()) return subject.size() <= 300 ? subject : QString();
+        }
+        const auto fallback = fallbackTitle.trimmed();
+        return fallback.size() <= 300 ? fallback : QString();
     }
     return {};
 }
@@ -60,7 +63,8 @@ QString MeetingInvitation::bodyFromForm(const QByteArray &html) {
     static const QRegularExpression name(QStringLiteral(R"REGEX(\bdata-name\s*=\s*(['"])message\1)REGEX"),
                                          QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression value(QStringLiteral(R"REGEX(\bdata-value\s*=\s*(['"])(.*?)\1)REGEX"),
-                                          QRegularExpression::CaseInsensitiveOption);
+                                          QRegularExpression::CaseInsensitiveOption |
+                                              QRegularExpression::DotMatchesEverythingOption);
     auto matches = containers.globalMatch(QString::fromUtf8(html));
     while (matches.hasNext()) {
         const auto tag = matches.next().captured();
@@ -68,7 +72,7 @@ QString MeetingInvitation::bodyFromForm(const QByteArray &html) {
         const auto encoded = value.match(tag).captured(2);
         if (encoded.isEmpty() || encoded.size() > 20000) return {};
         QTextDocument text;
-        text.setHtml(encoded);
+        text.setHtml(QStringLiteral("<pre>") + encoded + QStringLiteral("</pre>"));
         const auto message = text.toPlainText();
         return message.size() <= 20000 ? message : QString();
     }
@@ -116,7 +120,7 @@ QByteArray MeetingInvitation::requestBody(const QByteArray &csrf, const QStringL
                                           const QString &subject, const QString &message) {
     QUrlQuery form;
     form.addQueryItem(QStringLiteral("csrfmiddlewaretoken"), QString::fromLatin1(csrf));
-    form.addQueryItem(QStringLiteral("emails"), emails.join(QLatin1Char(' ')));
+    form.addQueryItem(QStringLiteral("emails"), emails.join(QLatin1Char(',')));
     form.addQueryItem(QStringLiteral("message_title"), subject);
     form.addQueryItem(QStringLiteral("message"), message);
     return form.query(QUrl::FullyEncoded).toUtf8();
