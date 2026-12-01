@@ -322,13 +322,40 @@ private slots:
         QVERIFY(directory.isValid());
         const auto certificatePath = directory.filePath(QStringLiteral("certificate.pem"));
         const auto keyPath = directory.filePath(QStringLiteral("key.pem"));
+        const auto caPath = directory.filePath(QStringLiteral("ca.pem"));
+        const auto caKeyPath = directory.filePath(QStringLiteral("ca-key.pem"));
+        const auto requestPath = directory.filePath(QStringLiteral("server.csr"));
+        const auto extensionsPath = directory.filePath(QStringLiteral("server.ext"));
         QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
             QStringLiteral("req"), QStringLiteral("-x509"), QStringLiteral("-newkey"),
             QStringLiteral("rsa:2048"), QStringLiteral("-nodes"), QStringLiteral("-keyout"),
-            keyPath, QStringLiteral("-out"), certificatePath, QStringLiteral("-days"),
-            QStringLiteral("1"), QStringLiteral("-subj"), QStringLiteral("/CN=127.0.0.1"),
-            QStringLiteral("-addext"), QStringLiteral("subjectAltName=IP:127.0.0.1")}), 0);
-        QFile certificateFile(certificatePath);
+            caKeyPath, QStringLiteral("-out"), caPath, QStringLiteral("-days"),
+            QStringLiteral("1"), QStringLiteral("-subj"), QStringLiteral("/CN=Viamiora Local Test CA"),
+            QStringLiteral("-addext"), QStringLiteral("basicConstraints=critical,CA:TRUE"),
+            QStringLiteral("-addext"), QStringLiteral("keyUsage=critical,keyCertSign,cRLSign")}), 0);
+        QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
+            QStringLiteral("req"), QStringLiteral("-new"), QStringLiteral("-newkey"),
+            QStringLiteral("rsa:2048"), QStringLiteral("-nodes"), QStringLiteral("-keyout"),
+            keyPath, QStringLiteral("-out"), requestPath, QStringLiteral("-subj"),
+            QStringLiteral("/CN=127.0.0.1")}), 0);
+        QFile extensions(extensionsPath);
+        QVERIFY(extensions.open(QIODevice::WriteOnly));
+        const auto serverExtensions = QByteArrayLiteral("subjectAltName=IP:127.0.0.1\n"
+            "basicConstraints=critical,CA:FALSE\n"
+            "keyUsage=critical,digitalSignature,keyEncipherment\n"
+            "extendedKeyUsage=serverAuth\n");
+        QCOMPARE(extensions.write(serverExtensions), serverExtensions.size());
+        extensions.close();
+        QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
+            QStringLiteral("x509"), QStringLiteral("-req"), QStringLiteral("-in"),
+            requestPath, QStringLiteral("-CA"), caPath, QStringLiteral("-CAkey"),
+            caKeyPath, QStringLiteral("-CAcreateserial"), QStringLiteral("-out"),
+            certificatePath, QStringLiteral("-days"), QStringLiteral("1"),
+            QStringLiteral("-extfile"), extensionsPath}), 0);
+        QCOMPARE(QProcess::execute(QStringLiteral("openssl"), {
+            QStringLiteral("verify"), QStringLiteral("-purpose"), QStringLiteral("sslserver"),
+            QStringLiteral("-CAfile"), caPath, certificatePath}), 0);
+        QFile certificateFile(caPath);
         QVERIFY(certificateFile.open(QIODevice::ReadOnly));
         const QSslCertificate certificate(certificateFile.readAll());
         QVERIFY(!certificate.isNull());
