@@ -1,0 +1,34 @@
+name: "🛍️ CD · App Store Package"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      date: ${{ steps.version.outputs.date }}
+    steps:
+      - id: version
+        shell: sh
+        run: |
+          set -eu
+          version=$(date -u +%Y.%m.%d | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 }')
+          printf 'date=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: version
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@a8d3200ec561567d16384fbd007fbbc9db8942dd
+    with:
+      app_name: Viamiora
+      bundle_id: berlin.yuna.viamiora
+      version: ${{ needs.version.outputs.date }}
+    secrets:
+      MACOS_APP_STORE_APPLICATION_CERTIFICATE: ${{ secrets.MACOS_APP_STORE_APPLICATION_CERTIFICATE }}
+      MACOS_APP_STORE_INSTALLER_CERTIFICATE: ${{ secrets.MACOS_APP_STORE_INSTALLER_CERTIFICATE }}
+      MACOS_APP_STORE_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_APP_STORE_CERTIFICATE_PASSWORD }}
+      MACOS_APP_STORE_PROFILE: ${{ secrets.MACOS_APP_STORE_PROFILE }}

@@ -38,12 +38,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
     parser.add_argument("--require-signature", action="store_true")
-    parser.add_argument("--require-distribution", action="store_true")
+    channel = parser.add_mutually_exclusive_group()
+    channel.add_argument("--require-distribution", action="store_true")
+    channel.add_argument("--require-app-store", action="store_true")
     parser.add_argument("--require-universal", action="store_true")
     args = parser.parse_args()
 
     bundle = args.bundle.resolve()
     contents = bundle / "Contents"
+    provision = contents / "embedded.provisionprofile"
+    if args.require_app_store and not provision.is_file():
+        print("FAIL: App Store provisioning profile is missing", file=sys.stderr)
+        return 1
     try:
         with (contents / "Info.plist").open("rb") as stream:
             info = plistlib.load(stream)
@@ -64,7 +70,10 @@ def main() -> int:
         build_version = display_version.removesuffix("-SNAPSHOT")
         year, month, day = (int(part) for part in build_version.split("."))
         datetime.date(year, month, day)
-        if info.get("CFBundleVersion") != build_version:
+        if args.require_app_store:
+            if display_version != build_version or not re.fullmatch(r"[1-9][0-9]*", info.get("CFBundleVersion", "")):
+                errors.append("App Store requires a stable marketing version and numeric build number")
+        elif info.get("CFBundleVersion") != build_version:
             errors.append("bundle build version differs from its date version")
     except (ValueError, AttributeError):
         errors.append("app version is not a valid year.month.day date")
@@ -161,7 +170,7 @@ def main() -> int:
     if not inspected:
         errors.append("bundle contains no Mach-O files")
 
-    if args.require_signature:
+    if args.require_signature or args.require_app_store:
         result = subprocess.run(
             ["codesign", "--verify", "--deep", "--strict", str(bundle)],
             check=False,
@@ -171,28 +180,46 @@ def main() -> int:
         if result.returncode:
             errors.append("code signature is invalid: " + result.stderr.strip())
 
-    if args.require_distribution:
+    if args.require_distribution or args.require_app_store:
         if (contents / "Resources/LOCAL_TEST_ONLY").exists():
             errors.append("local test signing cannot be distributed")
         result = subprocess.run(["codesign", "-dv", "--verbose=4", str(bundle)],
                                 check=False, text=True, capture_output=True)
         signature = result.stdout + result.stderr
-        if result.returncode or "Authority=Developer ID Application:" not in signature or not re.search(
+        identity = (r"^Authority=(?:Mac App Distribution|Apple Distribution|3rd Party Mac Developer Application):"
+                    if args.require_app_store else r"^Authority=Developer ID Application:")
+        if result.returncode or not re.search(identity, signature, re.MULTILINE) or not re.search(
             r"TeamIdentifier=[A-Z0-9]{10}\b", signature
         ) or "flags=0x10000(runtime)" not in signature:
-            errors.append("bundle lacks a hardened Developer ID Application signature")
+            errors.append("bundle lacks a hardened signature for its distribution channel")
         result = subprocess.run(["codesign", "-d", "--entitlements", ":-", str(bundle)],
                                 check=False, capture_output=True)
         try:
             entitlements = plistlib.loads(result.stdout) if result.returncode == 0 else {}
         except plistlib.InvalidFileException:
             entitlements = {}
-        for key in ("com.apple.security.device.audio-input", "com.apple.security.device.camera",
-                    "com.apple.security.personal-information.addressbook",
-                    "com.apple.security.personal-information.calendars",
-                    "com.apple.security.cs.disable-library-validation"):
-            if entitlements.get(key) is not True:
-                errors.append(f"missing resource entitlement: {key}")
+        if args.require_app_store:
+            try:
+                profile = plistlib.loads(command("security", "cms", "-D", "-i", str(provision)).encode())
+                team = profile["TeamIdentifier"][0]
+                expected_id = f"{team}.{info['CFBundleIdentifier']}"
+                with (Path(__file__).resolve().parent.parent / "src/AppStore.entitlements").open("rb") as stream:
+                    expected = plistlib.load(stream)
+                expected["com.apple.application-identifier"] = expected_id
+                expected["com.apple.developer.team-identifier"] = team
+                if profile["Entitlements"]["com.apple.application-identifier"] != expected_id or entitlements != expected:
+                    errors.append("App Store profile or sandbox entitlements do not match the app")
+                if f"TeamIdentifier={team}\n" not in signature:
+                    errors.append("App Store signature and profile team do not match")
+            except (KeyError, IndexError, plistlib.InvalidFileException, RuntimeError) as error:
+                errors.append(f"invalid App Store profile: {error}")
+        else:
+            for key in ("com.apple.security.device.audio-input", "com.apple.security.device.camera",
+                        "com.apple.security.personal-information.addressbook",
+                        "com.apple.security.personal-information.calendars",
+                        "com.apple.security.cs.disable-library-validation"):
+                if entitlements.get(key) is not True:
+                    errors.append(f"missing resource entitlement: {key}")
         if entitlements.get("com.apple.security.get-task-allow") is True:
             errors.append("distribution signature permits debugging")
         for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription",
