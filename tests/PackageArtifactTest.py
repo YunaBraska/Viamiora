@@ -12,6 +12,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 bundle = Path(sys.argv[1]).resolve()
 checker = root / "tools/check_macos_bundle.py"
+with (bundle / "Contents/Info.plist").open("rb") as stream:
+    if plistlib.load(stream).get("LSApplicationCategoryType") != "public.app-category.productivity":
+        raise SystemExit("Packaged Viamiora is missing its macOS Productivity category.")
 with tempfile.TemporaryDirectory(prefix="viamiora-package-test-") as directory:
     broken = Path(directory) / "Viamiora.app"
     shutil.copytree(bundle, broken, symlinks=True)

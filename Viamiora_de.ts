@@ -654,6 +654,11 @@
         <translation>Über Viamiora</translation>
     </message>
     <message>
+        <location filename="qml/Main.qml" line="1786"/>
+        <source>Privacy policy</source>
+        <translation>Datenschutzerklärung</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1751"/>
         <location filename="qml/Main.qml" line="1826"/>
         <location filename="qml/Main.qml" line="1997"/>
