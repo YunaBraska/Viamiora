@@ -62,14 +62,21 @@ def main() -> int:
             parser.error("App Store signing requires distribution signing and a numeric build number")
         if info["CFBundleShortVersionString"].endswith("-SNAPSHOT"):
             parser.error("App Store signing requires a stable marketing version")
-        profile = plistlib.loads(subprocess.check_output(
-            ["security", "cms", "-D", "-i", str(args.app_store_profile)]))
-        team = profile["TeamIdentifier"][0]
+        try:
+            profile = plistlib.loads(subprocess.check_output(
+                ["security", "cms", "-D", "-i", str(args.app_store_profile)],
+                stderr=subprocess.PIPE))
+            team = profile["TeamIdentifier"][0]
+            profile_app_id = profile["Entitlements"]["com.apple.application-identifier"]
+            certificates = {hashlib.sha1(cert).hexdigest().upper()
+                            for cert in profile["DeveloperCertificates"]}
+        except (OSError, subprocess.CalledProcessError, plistlib.InvalidFileException,
+                KeyError, IndexError, TypeError):
+            parser.error("cannot validate the App Store profile in the current signing environment")
         app_id = f"{team}.{info['CFBundleIdentifier']}"
-        if profile["Entitlements"]["com.apple.application-identifier"] != app_id:
+        if profile_app_id != app_id:
             parser.error("App Store profile belongs to a different app")
-        if args.identity.upper() not in {hashlib.sha1(cert).hexdigest().upper()
-                                         for cert in profile["DeveloperCertificates"]}:
+        if args.identity.upper() not in certificates:
             parser.error("App Store profile does not include the selected signing certificate")
         with (ROOT / "src/AppStore.entitlements").open("rb") as stream:
             store_entitlements = plistlib.load(stream)
