@@ -21,6 +21,7 @@ def process_id(executable: Path) -> int | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
+    parser.add_argument("--expect-stderr", help="Require this line from the running app")
     args = parser.parse_args()
     bundle = args.bundle.resolve()
     executable = bundle / "Contents/MacOS/viamiora"
@@ -42,6 +43,8 @@ def main() -> int:
                     if any(term in output for term in ("Library not loaded", "module is not installed",
                                                        "plugin cannot be loaded")):
                         raise RuntimeError("packaged QML or Qt plugin failed to load")
+                    if args.expect_stderr and args.expect_stderr not in output.splitlines():
+                        raise RuntimeError("packaged app did not emit the expected stderr line")
                     print("Packaged Viamiora opened with its bundled Basic controls.")
                     return 0
                 if not pid and output:

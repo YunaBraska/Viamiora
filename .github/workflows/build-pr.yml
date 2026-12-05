@@ -12,6 +12,11 @@ on:
       - doc/**
       - .github/workflows/product-pages.yml
   workflow_dispatch:
+    inputs:
+      verify_custom_qt:
+        description: Prove a local rebuild can use a modified QtWebView.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,3 +44,4 @@ jobs:
     with:
       ref: ${{ github.event.pull_request.head.sha || github.sha }}
       version: ${{ needs.version.outputs.value }}
+      verify_custom_qt: ${{ inputs.verify_custom_qt == true }}
