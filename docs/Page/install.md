@@ -6,9 +6,14 @@ description: Availability and installation channels for Viamiora on macOS.
 
 <header class="page-heading">
   <p class="eyebrow">Get Viamiora</p>
-  <h1>Distribution is being qualified.</h1>
-  <p>Viamiora currently supports macOS 14.4 and later. The first public build will be Developer ID signed, notarized and tested as an installed application before it is offered here.</p>
+  <h1>No public download yet.</h1>
+  <p>Viamiora supports macOS 14.4 and later and requires access to an HTTPS Mividas portal. The download channels below are not live yet.</p>
 </header>
+
+<section class="install-step">
+  <h2>Mac App Store</h2>
+  <p>A Mac App Store build is in preparation. This page will link to the listing once it is available.</p>
+</section>
 
 <section class="install-step">
   <h2>Homebrew</h2>

@@ -8,7 +8,7 @@ description: Viamiora brings Mividas meetings, scheduling and recognised calenda
   <div class="hero-copy">
     <p class="eyebrow">Viamiora for macOS</p>
     <h1>Your meeting day, without the detours.</h1>
-    <p class="lead">See portal meetings and recognised calendar calls together. Plan a time, invite people and keep the right link close when it is time to join.</p>
+    <p class="lead">See Mividas meetings alongside recognised Apple Calendar calls. Pick a time, invite people and join from the same Mac app.</p>
     <p class="actions"><a class="button" href="#preview">See the app</a><a class="button secondary" href="install.html">Release status</a></p>
   </div>
   <figure class="hero-art showcase-shot">
