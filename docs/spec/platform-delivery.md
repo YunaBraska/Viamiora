@@ -26,6 +26,8 @@ Before claiming a layout, inspect empty, populated, invalid, and active-call sta
 - Display versions as `year.month.day`, such as `2026.11.19`. Distribution builds also need a monotonic platform build number. [Apple requires a numeric bundle build version](https://developer.apple.com/documentation/BundleResources/Information-Property-List/CFBundleVersion).
 - About must list **only external dependencies actually shipped**, with exact version, license, and link, derived from the resolved build. Include their license texts in the package. OS frameworks are excluded. The current local About lists Qt and no updater.
 - The direct macOS package uses dynamically linked Qt and allows compatible user-rebuilt Qt libraries to load. This is required for the LGPL path and removes macOS library validation for the app process. A release test must check that a substituted library can run without the publisher's signing key.
+- The Mac App Store candidate keeps library validation enabled and uses the App Sandbox with outgoing network access only. The package adapter uses the existing bundle identifier and pins the signing identity to the matching Store profile. This is separate from notarization and does not upload the package.
+- The Store candidate contains dynamically linked Qt with its notices. This does not by itself establish distribution compatibility. Before publishing, verify a documented [LGPLv3 section 4](https://www.gnu.org/licenses/lgpl-3.0.en.html) path for running the application with a compatible modified Qt without the publisher's key, and check the exact Store terms and Qt components. [Qt's licensing guidance](https://www.qt.io/faq/qt-open-source-licensing) treats this as a per-store check. No commercial Qt license is assumed.
 
 | Channel | Update mechanism to qualify |
 | --- | --- |
@@ -37,6 +39,13 @@ Before claiming a layout, inspect empty, populated, invalid, and active-call sta
 The [Podlord release pattern](https://github.com/YunaBraska/podlord/blob/main/docs/release-channels.md) separates source qualification, direct downloads, and store submission. Viamiora uses the shared C++ macOS build for pull requests and main snapshots on native Apple Silicon and Intel runners. Snapshots are private CI artifacts. The weekly release workflow builds one universal app, signs it with Developer ID, notarizes and staples it, then creates the matching GitHub release only after every check succeeds.
 
 The release workflow needs repository secrets `MACOS_SIGNING_CERTIFICATE`, `MACOS_SIGNING_CERTIFICATE_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, and `MACOS_NOTARY_ISSUER_ID`. It refuses to create a distribution artifact without them. No credential values belong in the repository.
+
+For the [Store package check](../../.github/workflows/app-store.yml), configure
+`MACOS_APP_STORE_APPLICATION_CERTIFICATE`, `MACOS_APP_STORE_INSTALLER_CERTIFICATE`,
+`MACOS_APP_STORE_CERTIFICATE_PASSWORD`, and Viamiora's own
+`MACOS_APP_STORE_PROFILE` in this repository. Run the package workflow on
+`main`. It uses the shared signing and package verifier without starting a
+release or uploading to Apple.
 
 ## Release blockers
 

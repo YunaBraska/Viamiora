@@ -15,6 +15,10 @@ checker = root / "tools/check_macos_bundle.py"
 with (bundle / "Contents/Info.plist").open("rb") as stream:
     if plistlib.load(stream).get("LSApplicationCategoryType") != "public.app-category.productivity":
         raise SystemExit("Packaged Viamiora is missing its macOS Productivity category.")
+store = subprocess.run([sys.executable, str(checker), str(bundle), "--require-app-store"],
+                       capture_output=True, text=True, check=False)
+if store.returncode == 0 or "App Store provisioning profile is missing" not in store.stderr:
+    raise SystemExit(f"A direct package was accepted as an App Store package: {store.stderr}")
 with tempfile.TemporaryDirectory(prefix="viamiora-package-test-") as directory:
     broken = Path(directory) / "Viamiora.app"
     shutil.copytree(bundle, broken, symlinks=True)

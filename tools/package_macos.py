@@ -3,11 +3,13 @@
 
 import argparse
 import gzip
+import hashlib
 import plistlib
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -31,6 +33,8 @@ def main() -> int:
     parser.add_argument("--timestamp", action="store_true", help="Request an Apple timestamp for Developer ID signing")
     parser.add_argument("--local-test", action="store_true",
                         help="Permit a locally signed package to load its Qt frameworks")
+    parser.add_argument("--app-store-profile", type=Path, help="Mac App Store provisioning profile")
+    parser.add_argument("--app-store-build-number", help="Numeric App Store build number")
     args = parser.parse_args()
     source = args.app.resolve()
     qt = args.qt.resolve()
@@ -44,12 +48,34 @@ def main() -> int:
     if args.local_test and args.timestamp:
         parser.error("a local test package cannot be timestamped for distribution")
     if not args.local_test and (args.identity == "-" or not args.timestamp):
-        parser.error("distribution requires a timestamped Developer ID identity; "
+        parser.error("distribution requires an Apple signing identity and timestamping; "
                      "use --local-test for a local smoke test")
+    if bool(args.app_store_profile) != bool(args.app_store_build_number):
+        parser.error("App Store signing needs both a provisioning profile and build number")
     with (source / "Contents/Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
     if info.get("CFBundleIdentifier") != "berlin.yuna.viamiora":
         parser.error("the source bundle has an unexpected identifier")
+    store_entitlements = None
+    if args.app_store_profile:
+        if args.local_test or not re.fullmatch(r"[1-9][0-9]*", args.app_store_build_number):
+            parser.error("App Store signing requires distribution signing and a numeric build number")
+        if info["CFBundleShortVersionString"].endswith("-SNAPSHOT"):
+            parser.error("App Store signing requires a stable marketing version")
+        profile = plistlib.loads(subprocess.check_output(
+            ["security", "cms", "-D", "-i", str(args.app_store_profile)]))
+        team = profile["TeamIdentifier"][0]
+        app_id = f"{team}.{info['CFBundleIdentifier']}"
+        if profile["Entitlements"]["com.apple.application-identifier"] != app_id:
+            parser.error("App Store profile belongs to a different app")
+        if args.identity.upper() not in {hashlib.sha1(cert).hexdigest().upper()
+                                         for cert in profile["DeveloperCertificates"]}:
+            parser.error("App Store profile does not include the selected signing certificate")
+        with (ROOT / "src/AppStore.entitlements").open("rb") as stream:
+            store_entitlements = plistlib.load(stream)
+        store_entitlements["com.apple.application-identifier"] = app_id
+        store_entitlements["com.apple.developer.team-identifier"] = team
+        info["CFBundleVersion"] = args.app_store_build_number
     version = run(str(qt / "bin/qtpaths"), "--qt-version").strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         parser.error("cannot read the Qt version")
@@ -114,10 +140,22 @@ def main() -> int:
             run(*signature, str(framework))
         for plugin in sorted((output / "Contents/PlugIns").rglob("*.dylib")):
             run(*signature, str(plugin))
-        run(*signature, "--entitlements", str(ROOT / "src/Release.entitlements"), str(output))
+        if store_entitlements is not None:
+            contents = output / "Contents"
+            shutil.copyfile(args.app_store_profile, contents / "embedded.provisionprofile")
+            with (contents / "Info.plist").open("wb") as stream:
+                plistlib.dump(info, stream)
+            with tempfile.NamedTemporaryFile(suffix=".entitlements") as entitlements:
+                plistlib.dump(store_entitlements, entitlements)
+                entitlements.flush()
+                run(*signature, "--entitlements", entitlements.name, str(output))
+        else:
+            run(*signature, "--entitlements", str(ROOT / "src/Release.entitlements"), str(output))
         check = [sys.executable, str(ROOT / "tools/check_macos_bundle.py"),
                  str(output), "--require-signature"]
-        if not args.local_test:
+        if store_entitlements is not None:
+            check.extend(("--require-app-store", "--require-universal"))
+        elif not args.local_test:
             check.append("--require-distribution")
         run(*check)
     except BaseException:
