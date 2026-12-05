@@ -1,0 +1,13 @@
+--- a/src/webview/qtwebviewfunctions.cpp
++++ b/src/webview/qtwebviewfunctions.cpp
+@@ -10 +10,2 @@
+-#include <QtCore/QCoreApplication>
++#include <QtCore/QCoreApplication>
++#include <cstdio>
+@@ -52,5 +53,6 @@
+ void QtWebView::initialize()
+ {
++    std::fputs("Viamiora: modified QtWebView initialized\n", stderr);
+ #ifdef QT_STATIC
+     initializeImpl();
+ #endif
