@@ -156,7 +156,7 @@ jobs:
       - version
       - package
     if: needs.version.outputs.exists != 'true'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@3e8fe1fcc70c182f9f2d7012955811bae553d6d4
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@5ab76d719678fe712530c7bf1a31fdf14d468121
     with:
       artifact_name: release-macos-universal
       commit_sha: ${{ github.sha }}

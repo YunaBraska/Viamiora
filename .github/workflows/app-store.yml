@@ -22,7 +22,7 @@ jobs:
 
   package:
     needs: version
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@a8d3200ec561567d16384fbd007fbbc9db8942dd
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@5ab76d719678fe712530c7bf1a31fdf14d468121
     with:
       app_name: Viamiora
       bundle_id: berlin.yuna.viamiora
