@@ -5,9 +5,22 @@
 #include <QSet>
 #include <QUrl>
 #include <QVariantList>
+#include <optional>
 
 namespace MeetingBooking {
+struct RescheduleForm {
+    QString action;
+    QString csrf;
+    QString recurring;
+    QString title;
+    QString date;
+    QString start;
+    QString end;
+    bool dynamicDatePicker = false;
+};
 [[nodiscard]] QString formAction(const QByteArray &html);
+[[nodiscard]] bool hasRescheduleLink(const QByteArray &html, const QUrl &origin, int meetingId);
+[[nodiscard]] std::optional<RescheduleForm> rescheduleForm(const QByteArray &html);
 [[nodiscard]] QString initialPin(const QByteArray &html);
 [[nodiscard]] bool supportsModeratorPin(const QByteArray &html);
 [[nodiscard]] QByteArray requestBody(const QByteArray &csrf, const QString &title,

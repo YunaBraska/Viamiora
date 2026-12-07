@@ -48,6 +48,8 @@ class PortalSession final : public QObject {
     Q_PROPERTY(bool creatingMeeting READ creatingMeeting NOTIFY changed)
     Q_PROPERTY(QString creationStatus READ creationStatus NOTIFY changed)
     Q_PROPERTY(bool inviting READ inviting NOTIFY changed)
+    Q_PROPERTY(bool rescheduling READ rescheduling NOTIFY changed)
+    Q_PROPERTY(QString rescheduleStatus READ rescheduleStatus NOTIFY changed)
     Q_PROPERTY(int invitationMeetingId READ invitationMeetingId NOTIFY changed)
     Q_PROPERTY(QString invitationStatus READ invitationStatus NOTIFY changed)
 
@@ -76,6 +78,8 @@ public:
     [[nodiscard]] bool creatingMeeting() const;
     [[nodiscard]] QString creationStatus() const;
     [[nodiscard]] bool inviting() const;
+    [[nodiscard]] bool rescheduling() const;
+    [[nodiscard]] QString rescheduleStatus() const;
     [[nodiscard]] int invitationMeetingId() const;
     [[nodiscard]] QString invitationStatus() const;
     Q_INVOKABLE void signIn(const QString &username, const QString &password);
@@ -89,11 +93,14 @@ public:
     Q_INVOKABLE void fetchMeetingLinks(int id);
     Q_INVOKABLE void resolveCalendarMatches(const QVariantList &calendarEvents);
     Q_INVOKABLE bool removeInvitation(int meetingId, int inviteId);
+    Q_INVOKABLE bool rescheduleMeeting(int meetingId, qint64 startMs, qint64 endMs);
     Q_INVOKABLE QUrl calendarInvite(int id);
     Q_INVOKABLE void cancelMeetingLinks();
     Q_INVOKABLE void createMeeting(const QString &title, qint64 startMs, qint64 endMs,
                                   int type, const QString &pin, const QStringList &invitees = {},
                                   const QStringList &moderators = {}, const QString &moderatorPin = {});
+    Q_INVOKABLE bool inviteToMeeting(int meetingId, const QStringList &invitees,
+                                    const QStringList &moderators);
     Q_INVOKABLE void forgetSavedLogin(const QString &origin, const QString &username);
     Q_INVOKABLE void switchSavedLogin(const QString &origin, const QString &username);
     Q_INVOKABLE void signOut();
@@ -105,6 +112,8 @@ signals:
     void prefillChanged();
     void linksChanged();
     void meetingCreated(int id, const QString &title);
+    void meetingRescheduled(int id);
+    void invitationsSubmitted(int id);
 
 private:
     static void cancelReply(QPointer<QNetworkReply> &pending);
@@ -115,8 +124,9 @@ private:
     void scheduleAutomaticRefresh(bool success, const QByteArray &retryAfter = {});
     void discoverBookingTypes();
     void loadSavedAccounts();
-    void sendInvitations(int id, const QStringList &invitees, const QStringList &moderators);
-    void sendNextInvitation();
+    void sendInvitations(int id, const QString &title, const QStringList &invitees,
+                         const QStringList &moderators);
+    void sendNextInvitation(const QString &title);
     void fail(const QString &message);
     void resetSession();
 
@@ -130,6 +140,7 @@ private:
     QPointer<QNetworkReply> m_detailReply;
     QPointer<QNetworkReply> m_createReply;
     QPointer<QNetworkReply> m_invitationReply;
+    QPointer<QNetworkReply> m_rescheduleReply;
     QList<QSharedPointer<QTemporaryFile>> m_calendarInvites;
     QString m_portalUrl;
     QVariantList m_savedLogins;
@@ -181,8 +192,11 @@ private:
     std::optional<PendingCreation> m_pendingCreation;
     QList<QPair<QString, QStringList>> m_invitationQueue;
     QString m_invitationStatus;
+    QString m_rescheduleStatus;
     int m_invitationMeetingId = 0;
     int m_pendingRemovedInviteId = 0;
+    struct PendingReschedule { int id; qint64 startMs; qint64 endMs; };
+    std::optional<PendingReschedule> m_pendingReschedule;
     int m_invitationFailures = 0;
     std::optional<PortalCredential> m_pendingCredential;
     quint64 m_generation = 0;
@@ -192,4 +206,5 @@ private:
     bool m_linksBusy = false;
     bool m_creatingMeeting = false;
     bool m_inviting = false;
+    bool m_rescheduling = false;
 };

@@ -78,6 +78,8 @@ qint64 PortalSession::automaticRefreshDueAtMs() const { return m_automaticRefres
 bool PortalSession::creatingMeeting() const { return m_creatingMeeting; }
 QString PortalSession::creationStatus() const { return m_creationStatus; }
 bool PortalSession::inviting() const { return m_inviting; }
+bool PortalSession::rescheduling() const { return m_rescheduling; }
+QString PortalSession::rescheduleStatus() const { return m_rescheduleStatus; }
 int PortalSession::invitationMeetingId() const { return m_invitationMeetingId; }
 QString PortalSession::invitationStatus() const { return m_invitationStatus; }
 
@@ -323,7 +325,7 @@ void PortalSession::forgetSavedLogin(const QString &origin, const QString &usern
 }
 
 void PortalSession::switchSavedLogin(const QString &origin, const QString &username) {
-    if (m_busy || m_creatingMeeting || m_inviting) return;
+    if (m_busy || m_creatingMeeting || m_inviting || m_rescheduling) return;
     const auto clean = username.trimmed();
     if (!containsLogin(m_savedLogins, origin, clean) ||
         (m_signedIn && m_portalUrl == origin && m_username == clean) ||
@@ -347,7 +349,7 @@ void PortalSession::switchSavedLogin(const QString &origin, const QString &usern
 }
 
 void PortalSession::signOut() {
-    if (m_creatingMeeting) return;
+    if (m_creatingMeeting || m_rescheduling) return;
     if (!m_signedIn) {
         resetSession();
         m_status = tr("Signed out.");
@@ -419,12 +421,16 @@ void PortalSession::resetSession() {
     m_nextIdentityFetchAtMs = 0;
     cancelReply(m_createReply);
     cancelReply(m_invitationReply);
+    cancelReply(m_rescheduleReply);
     m_invitationQueue.clear();
     m_invitationStatus.clear();
+    m_rescheduleStatus.clear();
     m_invitationMeetingId = 0;
     m_pendingRemovedInviteId = 0;
+    m_pendingReschedule.reset();
     m_invitationFailures = 0;
     m_inviting = false;
+    m_rescheduling = false;
     m_calendarInvites.clear();
     m_cookieJar->clear();
     m_pendingCredential.reset();

@@ -11,13 +11,17 @@ on:
         description: Date SemVer embedded in the build.
         required: true
         type: string
+      verify_custom_qt:
+        description: Rebuild and launch a second local package with modified QtWebView.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@a82a11748741ed00274ecda9f9063e071bf3914f
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@c50354ba274461b06a13b961d219629d3bb57ae2
     with:
       ref: ${{ inputs.ref }}
       version: ${{ inputs.version }}
@@ -52,6 +56,9 @@ jobs:
         ditto -c -k --keepParent build/package/Viamiora.app "build/release/${archive_name}"
         (cd build/release && shasum -a 256 "${archive_name}" > "${archive_name}.sha256" && \
           shasum -a 256 -c "${archive_name}.sha256")
+        if [ "${{ inputs.verify_custom_qt }}" = true ] && [ "$(uname -m)" = arm64 ]; then
+          sh scripts/verify-custom-qt.sh "$GITHUB_WORKSPACE/.cache/Qt/6.12.1/macos"
+        fi
       cache_paths: |
         .cache/Qt
         build/compiler-cache

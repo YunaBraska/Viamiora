@@ -1,6 +1,6 @@
 # Viamiora
 
-Viamiora is an independent macOS app for HTTPS Mividas meeting portals. It offers native scheduling, meeting details, local Calendar and Contacts integration, and an embedded meeting view with a browser fallback. The portal address is chosen by the user.
+Viamiora is an independent macOS app for scheduling and joining Mividas meetings. See those meetings alongside supported calls from Apple Calendar. Join in the app when supported or open the call in your browser. You choose the Mividas portal and whether to connect Calendar and Contacts.
 
 [Product page and documentation](https://yunabraska.github.io/Viamiora/)
 

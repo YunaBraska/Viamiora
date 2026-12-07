@@ -2,6 +2,7 @@
 #include "PortalConfig.hpp"
 #include "PortalRequest.hpp"
 #include "MeetingInvitation.hpp"
+#include "MeetingBooking.hpp"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -17,6 +18,7 @@
 #include <QUrlQuery>
 
 void PortalSession::fetchMeetingLinks(int id) {
+    if (m_rescheduling && (!m_pendingReschedule || m_pendingReschedule->id != id)) return;
     if (m_invitationMeetingId != id && !m_inviting && !m_invitationStatus.isEmpty()) {
         m_invitationStatus.clear();
         m_invitationMeetingId = 0;
@@ -26,6 +28,10 @@ void PortalSession::fetchMeetingLinks(int id) {
     if (m_detailMeetingId != id) {
         m_meetingLinks.clear();
         m_detailMeetingId = 0;
+        if (!m_rescheduleStatus.isEmpty()) {
+            m_rescheduleStatus.clear();
+            emit changed();
+        }
     }
     m_linkStatus.clear();
     cancelReply(m_detailReply);
@@ -50,6 +56,7 @@ void PortalSession::fetchMeetingLinks(int id) {
     QNetworkRequest request = portalRequest(QUrl(m_portalUrl + QStringLiteral("/api/v1/meeting/") +
                                 QString::number(id) + QStringLiteral("/")),
                                 "application/json", m_config.language());
+    request.setTransferTimeout(15000);
     m_detailReply = m_network.get(request);
     auto *reply = m_detailReply.data();
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation, id] {
@@ -67,8 +74,16 @@ void PortalSession::fetchMeetingLinks(int id) {
             m_invitationStatus = tr("Removal could not be confirmed. Check the meeting in the portal.");
             emit changed();
         };
+        const auto unconfirmedReschedule = [this, id] {
+            if (!m_pendingReschedule || m_pendingReschedule->id != id) return;
+            m_pendingReschedule.reset();
+            m_rescheduling = false;
+            m_rescheduleStatus = tr("Time change was not confirmed. Check the portal.");
+            emit changed();
+        };
         if (error != QNetworkReply::NoError || status != 200 || body.size() > 256 * 1024) {
             unconfirmedRemoval();
+            unconfirmedReschedule();
             m_meetingLinks.clear();
             m_detailMeetingId = 0;
             m_linkStatus = tr("Meeting links could not be loaded. Open the meeting in your browser.");
@@ -79,6 +94,7 @@ void PortalSession::fetchMeetingLinks(int id) {
         const auto meeting = document.object().value(QStringLiteral("meeting")).toObject();
         if (!document.isObject() || meeting.value(QStringLiteral("id")).toInt() != id) {
             unconfirmedRemoval();
+            unconfirmedReschedule();
             m_meetingLinks.clear();
             m_detailMeetingId = 0;
             m_linkStatus = tr("The portal returned an unsupported meeting detail.");
@@ -187,7 +203,20 @@ void PortalSession::fetchMeetingLinks(int id) {
             m_pendingRemovedInviteId = 0;
             emit changed();
         }
-        m_meetingLinks = QVariantMap{{QStringLiteral("participantUrl"), participant},
+        const auto start = QDateTime::fromString(meeting.value(QStringLiteral("ts_start")).toString(), Qt::ISODate);
+        const auto end = QDateTime::fromString(meeting.value(QStringLiteral("ts_stop")).toString(), Qt::ISODate);
+        const bool timeValid = start.isValid() && end.isValid() && end > start;
+        const bool canReschedule = meeting.value(QStringLiteral("can_change")).toBool() &&
+            !meeting.value(QStringLiteral("is_recurring_series")).toBool() &&
+            (meeting.value(QStringLiteral("recurring")).isNull() ||
+             meeting.value(QStringLiteral("recurring")).isUndefined()) && timeValid &&
+            start.toMSecsSinceEpoch() > QDateTime::currentMSecsSinceEpoch();
+        m_meetingLinks = QVariantMap{{QStringLiteral("id"), id},
+                                     {QStringLiteral("participantUrl"), participant},
+                                     {QStringLiteral("title"), meeting.value(QStringLiteral("title")).toString()},
+                                     {QStringLiteral("startMs"), timeValid ? start.toMSecsSinceEpoch() : 0},
+                                     {QStringLiteral("endMs"), timeValid ? end.toMSecsSinceEpoch() : 0},
+                                     {QStringLiteral("canReschedule"), canReschedule},
                                      {QStringLiteral("description"), meeting.value(QStringLiteral("description")).isString()
                                          ? meeting.value(QStringLiteral("description")).toString().left(65536) : QString()},
                                      {QStringLiteral("moderatorUrl"), moderator},
@@ -199,19 +228,167 @@ void PortalSession::fetchMeetingLinks(int id) {
                                      {QStringLiteral("sip"), sip},
                                      {QStringLiteral("participants"), participants},
                                      {QStringLiteral("moderators"), moderators},
-                                     {QStringLiteral("canChange"), inviteListReliable &&
+                                     {QStringLiteral("canChange"), !meeting.value(QStringLiteral("title")).toString().trimmed().isEmpty() && inviteListReliable &&
                                          meeting.value(QStringLiteral("can_change")).toBool()},
                                      {QStringLiteral("detailsUrl"), detailPath == QStringLiteral("/meeting/%1/").arg(id)
                                          ? m_portalUrl + detailPath : QString()}};
         m_detailMeetingId = id;
+        if (m_pendingReschedule && m_pendingReschedule->id == id) {
+            const bool confirmed = timeValid &&
+                qAbs(start.toMSecsSinceEpoch() - m_pendingReschedule->startMs) < 60000 &&
+                qAbs(end.toMSecsSinceEpoch() - m_pendingReschedule->endMs) < 60000;
+            m_pendingReschedule.reset();
+            m_rescheduling = false;
+            m_rescheduleStatus = confirmed ? tr("Time updated.")
+                : tr("Time change was not confirmed. Check the portal.");
+            emit changed();
+            if (confirmed) {
+                emit meetingRescheduled(id);
+                refreshMeetings();
+            }
+        }
         if (participant.isEmpty() && moderator.isEmpty())
             m_linkStatus = tr("This meeting has no shareable links in the portal response.");
         emit linksChanged();
     });
 }
 
+bool PortalSession::rescheduleMeeting(int meetingId, qint64 startMs, qint64 endMs) {
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    const auto currentStart = m_meetingLinks.value(QStringLiteral("startMs")).toLongLong();
+    const auto currentEnd = m_meetingLinks.value(QStringLiteral("endMs")).toLongLong();
+    const auto title = m_meetingLinks.value(QStringLiteral("title")).toString().trimmed();
+    const auto original = QDateTime::fromMSecsSinceEpoch(currentStart);
+    const auto proposed = QDateTime::fromMSecsSinceEpoch(startMs);
+    const auto proposedEnd = QDateTime::fromMSecsSinceEpoch(endMs);
+    if (!m_signedIn || m_busy || m_creatingMeeting || m_inviting || m_linksBusy || m_rescheduling ||
+        meetingId <= 0 || meetingId != m_detailMeetingId ||
+        !m_meetingLinks.value(QStringLiteral("canReschedule")).toBool() ||
+        title.isEmpty() || title.size() > 100 || startMs <= now || endMs <= startMs ||
+        endMs - startMs > 24 * 60 * 60 * 1000 ||
+        (startMs == currentStart && endMs == currentEnd) ||
+        proposed.date() != original.date() || proposedEnd.date() != original.date() ||
+        proposed.offsetFromUtc() != original.offsetFromUtc() ||
+        proposedEnd.offsetFromUtc() != original.offsetFromUtc()) {
+        m_rescheduleStatus = tr("Choose a future time and try again.");
+        emit changed();
+        return false;
+    }
+    m_rescheduling = true;
+    m_rescheduleStatus.clear();
+    emit changed();
+    const auto generation = m_generation;
+    const QUrl origin(m_portalUrl);
+    const auto detailPath = QStringLiteral("/meeting/%1/").arg(meetingId);
+    const auto formPath = detailPath + QStringLiteral("rebook/");
+    const QUrl detailUrl(m_portalUrl + detailPath);
+    const QUrl formUrl(m_portalUrl + formPath + QStringLiteral("?popup=1"));
+    const auto reject = [this] {
+        m_rescheduling = false;
+        m_rescheduleStatus = tr("Time cannot be changed here. Open the portal.");
+        emit changed();
+    };
+    QNetworkRequest detailRequest = portalRequest(detailUrl, "text/html", m_config.language());
+    detailRequest.setTransferTimeout(15000);
+    m_rescheduleReply = m_network.get(detailRequest);
+    auto *detailReply = m_rescheduleReply.data();
+    connect(detailReply, &QNetworkReply::finished, this,
+            [this, detailReply, generation, meetingId, startMs, endMs, title, original,
+             origin, detailUrl, detailPath, formUrl, formPath, reject] {
+        if (m_rescheduleReply != detailReply) return;
+        m_rescheduleReply = nullptr;
+        const auto html = detailReply->readAll();
+        const auto status = detailReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const auto error = detailReply->error();
+        const auto finalUrl = detailReply->url();
+        detailReply->deleteLater();
+        if (generation != m_generation) return;
+        if (error != QNetworkReply::NoError || status != 200 || html.size() > 256 * 1024 ||
+            finalUrl != detailUrl || !MeetingBooking::hasRescheduleLink(html, origin, meetingId)) {
+            reject();
+            return;
+        }
+        QNetworkRequest formRequest = portalRequest(formUrl, "text/html", m_config.language());
+        formRequest.setTransferTimeout(15000);
+        m_rescheduleReply = m_network.get(formRequest);
+        auto *formReply = m_rescheduleReply.data();
+        connect(formReply, &QNetworkReply::finished, this,
+                [this, formReply, generation, meetingId, startMs, endMs, title, original,
+                 origin, detailUrl, detailPath, formUrl, formPath, reject] {
+            if (m_rescheduleReply != formReply) return;
+            m_rescheduleReply = nullptr;
+            const auto html = formReply->readAll();
+            const auto status = formReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const auto error = formReply->error();
+            const auto finalUrl = formReply->url();
+            formReply->deleteLater();
+            if (generation != m_generation) return;
+            const auto form = html.size() <= 64 * 1024 ? MeetingBooking::rescheduleForm(html)
+                                                       : std::nullopt;
+            const auto action = form ? finalUrl.resolved(QUrl(form->action)) : QUrl();
+            if (error != QNetworkReply::NoError || status != 200 || finalUrl != formUrl || !form ||
+                action.scheme() != origin.scheme() || action.host() != origin.host() ||
+                action.port(443) != origin.port(443) || action.path() != formPath ||
+                QUrlQuery(action).queryItemValue(QStringLiteral("popup")) != QStringLiteral("1") ||
+                QUrlQuery(action).queryItemValue(QStringLiteral("recurring")) != QStringLiteral("None") ||
+                form->title != title ||
+                (!form->dynamicDatePicker &&
+                 (form->date != original.toString(QStringLiteral("yyyy-MM-dd")) ||
+                  form->start != original.toString(QStringLiteral("HH:mm")) ||
+                  form->end != QDateTime::fromMSecsSinceEpoch(
+                      m_meetingLinks.value(QStringLiteral("endMs")).toLongLong()).toString(QStringLiteral("HH:mm"))))) {
+                reject();
+                return;
+            }
+            const auto start = QDateTime::fromMSecsSinceEpoch(startMs);
+            const auto end = QDateTime::fromMSecsSinceEpoch(endMs);
+            QUrlQuery fields;
+            fields.addQueryItem(QStringLiteral("csrfmiddlewaretoken"), form->csrf);
+            fields.addQueryItem(QStringLiteral("recurring"), form->recurring);
+            fields.addQueryItem(QStringLiteral("title"), title);
+            fields.addQueryItem(QStringLiteral("date"), start.toString(QStringLiteral("yyyy-MM-dd")));
+            fields.addQueryItem(QStringLiteral("date_start"), start.toString(QStringLiteral("yyyy-MM-dd")));
+            fields.addQueryItem(QStringLiteral("date"), start.toString(QStringLiteral("HH:mm")));
+            fields.addQueryItem(QStringLiteral("time_start"), start.toString(QStringLiteral("HH:mm")));
+            fields.addQueryItem(QStringLiteral("date"), end.toString(QStringLiteral("HH:mm")));
+            fields.addQueryItem(QStringLiteral("time_stop"), end.toString(QStringLiteral("HH:mm")));
+            QNetworkRequest request = portalRequest(action, "text/html", m_config.language());
+            request.setHeader(QNetworkRequest::ContentTypeHeader,
+                              QStringLiteral("application/x-www-form-urlencoded"));
+            request.setRawHeader("X-CSRFToken", form->csrf.toUtf8());
+            request.setRawHeader("Origin", origin.toEncoded());
+            request.setRawHeader("Referer", formUrl.toEncoded());
+            request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                                 QNetworkRequest::SameOriginRedirectPolicy);
+            request.setTransferTimeout(15000);
+            m_rescheduleReply = m_network.post(request, fields.query(QUrl::FullyEncoded).toUtf8());
+            auto *reply = m_rescheduleReply.data();
+            connect(reply, &QNetworkReply::finished, this,
+                    [this, reply, generation, meetingId, startMs, endMs, detailPath, origin, reject] {
+                if (m_rescheduleReply != reply) return;
+                m_rescheduleReply = nullptr;
+                const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                const auto finalUrl = reply->url();
+                reply->deleteLater();
+                if (generation != m_generation) return;
+                if (status == 400 || status == 401 || status == 403 || status == 404 || status == 405 ||
+                    finalUrl.scheme() != origin.scheme() || finalUrl.host() != origin.host() ||
+                    finalUrl.port(443) != origin.port(443) ||
+                    (finalUrl.path() != detailPath && finalUrl.path() !=
+                     QStringLiteral("/meeting/%1/rebook/").arg(meetingId))) {
+                    reject();
+                    return;
+                }
+                m_pendingReschedule = PendingReschedule{meetingId, startMs, endMs};
+                fetchMeetingLinks(meetingId);
+            });
+        });
+    });
+    return true;
+}
+
 bool PortalSession::removeInvitation(int meetingId, int inviteId) {
-    if (!m_signedIn || m_busy || m_inviting || m_creatingMeeting || m_linksBusy ||
+    if (!m_signedIn || m_busy || m_inviting || m_creatingMeeting || m_rescheduling || m_linksBusy ||
         meetingId <= 0 || inviteId <= 0 || meetingId != m_detailMeetingId ||
         !m_meetingLinks.value(QStringLiteral("canChange")).toBool()) return false;
     QString email;
@@ -337,6 +514,7 @@ QUrl PortalSession::calendarInvite(int id) {
 }
 
 void PortalSession::cancelMeetingLinks() {
+    if (m_rescheduling) return;
     cancelReply(m_detailReply);
     m_pendingRemovedInviteId = 0;
     m_linksBusy = false;

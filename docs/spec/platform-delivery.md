@@ -26,6 +26,14 @@ Before claiming a layout, inspect empty, populated, invalid, and active-call sta
 - Display versions as `year.month.day`, such as `2026.11.19`. Distribution builds also need a monotonic platform build number. [Apple requires a numeric bundle build version](https://developer.apple.com/documentation/BundleResources/Information-Property-List/CFBundleVersion).
 - About must list **only external dependencies actually shipped**, with exact version, license, and link, derived from the resolved build. Include their license texts in the package. OS frameworks are excluded. The current local About lists Qt and no updater.
 - The direct macOS package uses dynamically linked Qt and allows compatible user-rebuilt Qt libraries to load. This is required for the LGPL path and removes macOS library validation for the app process. A release test must check that a substituted library can run without the publisher's signing key.
+- The Mac App Store candidate keeps library validation enabled and uses the App Sandbox with outgoing network access only. The package adapter uses the existing bundle identifier and pins the signing identity to the matching Store profile. This is separate from notarization and does not upload the package.
+- The Store candidate contains dynamically linked Qt with its notices. This does not by itself establish distribution compatibility. [LGPLv3 section 4(d)(0)](https://www.gnu.org/licenses/lgpl-3.0.en.html) permits supplying source or linkable application code for a user to rebuild with modified Qt instead of changing the installed Store bundle. The local rebuild below is technical evidence only. Before distribution, match the exact shipped Qt and application sources, including patches and build settings, and review the Store terms and the remaining license obligations. [Qt's licensing guidance](https://www.qt.io/faq/qt-open-source-licensing) treats this as a per-store check. No commercial Qt license is assumed.
+
+### Rebuild with a modified Qt module
+
+From the Viamiora source revision you want to rebuild, run `sh scripts/verify-custom-qt.sh /absolute/path/to/Qt/6.12.1/macos` on a macOS test environment with CMake, Ninja, Xcode tools, and Python 3. Use a disposable macOS profile because the app retains its normal bundle identifier. The `CI · Pull Request` workflow offers the same check as the manual `verify_custom_qt` input on Apple Silicon. The check copies the SDK to a temporary directory, builds the matching QtWebView sources with a small diagnostic change, then rebuilds and launches Viamiora through LaunchServices. The check fails if the app opens but does not emit the line from the modified library.
+
+To use your own compatible SDK instead, follow the README's CMake build with its `CMAKE_PREFIX_PATH` set to your SDK. Use a fresh build directory so an earlier Qt is not selected. This creates a separate app, not an update to the Store installation. The local smoke package needs no publisher identity or Store profile. It is not a distributable package and does not change signing or sandbox protections of the Store build.
 
 | Channel | Update mechanism to qualify |
 | --- | --- |
@@ -37,6 +45,13 @@ Before claiming a layout, inspect empty, populated, invalid, and active-call sta
 The [Podlord release pattern](https://github.com/YunaBraska/podlord/blob/main/docs/release-channels.md) separates source qualification, direct downloads, and store submission. Viamiora uses the shared C++ macOS build for pull requests and main snapshots on native Apple Silicon and Intel runners. Snapshots are private CI artifacts. The weekly release workflow builds one universal app, signs it with Developer ID, notarizes and staples it, then creates the matching GitHub release only after every check succeeds.
 
 The release workflow needs repository secrets `MACOS_SIGNING_CERTIFICATE`, `MACOS_SIGNING_CERTIFICATE_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, and `MACOS_NOTARY_ISSUER_ID`. It refuses to create a distribution artifact without them. No credential values belong in the repository.
+
+For the [Store package check](../../.github/workflows/app-store.yml), configure
+`MACOS_APP_STORE_APPLICATION_CERTIFICATE`, `MACOS_APP_STORE_INSTALLER_CERTIFICATE`,
+`MACOS_APP_STORE_CERTIFICATE_PASSWORD`, and Viamiora's own
+`MACOS_APP_STORE_PROFILE` in this repository. Run the package workflow on
+`main`. It uses the shared signing and package verifier without starting a
+release or uploading to Apple.
 
 ## Release blockers
 
