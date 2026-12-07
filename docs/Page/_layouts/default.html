@@ -7,12 +7,16 @@
     <title>{{ page.title | default: site.product | escape }} | {{ site.product | escape }}</title>
     <link rel="icon" href="{{ '/assets/app-icon.svg' | relative_url }}" type="image/svg+xml">
     <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+    {% if site.data.product_catalog %}<link rel="stylesheet" href="{{ '/assets/portfolio.css' | relative_url }}">{% endif %}
   </head>
   <body class="theme-{{ site.color_scheme | default: 'light' }}" style="--accent: {{ site.accent }}; --accent-soft: {{ site.accent_soft }};">
     <a class="skip-link" href="#content">Skip to content</a>
     <header class="site-header">
       <div class="container header-content">
-        <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/app-icon.svg' | relative_url }}" width="30" height="30" alt="">{{ site.product }}</a>
+        <div class="product-row">
+          <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/app-icon.svg' | relative_url }}" width="30" height="30" alt="">{{ site.product }}</a>
+          {% if site.data.product_catalog %}{% include product-labels.html %}{% endif %}
+        </div>
         <nav aria-label="Primary navigation">
           <a href="{{ '/' | relative_url }}">Overview</a>
           <a href="{{ '/documentation.html' | relative_url }}">Docs</a>
