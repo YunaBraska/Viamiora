@@ -2,7 +2,7 @@
 layout: default
 help: true
 title: Viamiora help
-description: Use a Mividas meeting portal from a focused macOS workspace.
+description: Sign in to Mividas, schedule a meeting and join from your Mac.
 ---
 
 # Viamiora help
@@ -13,12 +13,12 @@ Sign in, find a call, plan a meeting and join it from one place. These guide ima
 
 <a id="add-a-portal"></a>
 
-Enter your username, password and full HTTPS portal address. Saved accounts use macOS Keychain.
+Enter your username, password and full Mividas portal address. Only HTTPS portal addresses are supported. Saved accounts use macOS Keychain.
 
 If your portal needs another sign-in method, open it in your browser. Never continue past a certificate warning.
 
 <figure class="doc-shot">
-  <a href="{{ '/assets/guides/sign-in.png' | relative_url }}" target="_blank" rel="noopener" aria-label="Open the sign-in guide image at full size in a new tab"><img src="{{ '/assets/guides/sign-in.png' | relative_url }}" width="640" height="470" loading="lazy" alt="Sign-in fields in order: username, password and HTTPS portal URL"></a>
+  <a href="{{ '/assets/guides/sign-in.png' | relative_url }}" target="_blank" rel="noopener" aria-label="Open the sign-in guide image at full size in a new tab"><img src="{{ '/assets/guides/sign-in.png' | relative_url }}" width="640" height="470" loading="lazy" alt="Sign-in fields in order: username, password and portal address"></a>
   <figcaption>Enter the account and portal address together.</figcaption>
 </figure>
 
@@ -26,7 +26,7 @@ If your portal needs another sign-in method, open it in your browser. Never cont
 
 <a id="find-a-meeting"></a>
 
-Choose a day or search to find portal meetings and calendar calls with a meeting link. Calendar access is optional.
+Choose a day or search to find Mividas meetings. If you grant Calendar access, calls with a supported meeting link appear in the same list.
 
 <figure class="doc-shot">
   <a href="{{ '/assets/guides/find.png' | relative_url }}" target="_blank" rel="noopener" aria-label="Open the meeting search guide image at full size in a new tab"><img src="{{ '/assets/guides/find.png' | relative_url }}" width="640" height="470" loading="lazy" alt="Focused meeting list with a selected day, search field and upcoming calls"></a>
@@ -57,4 +57,4 @@ Contacts can suggest addresses when you allow access. Meeting details show separ
 
 <a id="join-a-call"></a>
 
-Choose **▶** beside a meeting to join. The call opens inside Viamiora. If that fails, open it in your browser. macOS asks for camera and microphone access when needed.
+Choose **▶** beside a meeting to join. Supported calls open inside Viamiora. If a call does not open there, use the browser. macOS asks for camera and microphone access when needed.

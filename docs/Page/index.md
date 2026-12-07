@@ -1,14 +1,14 @@
 ---
 layout: default
-title: Meetings, in one place
-description: Viamiora brings Mividas meetings, scheduling and recognised calendar calls into one macOS app.
+title: Schedule and join meetings on Mac
+description: Schedule Mividas meetings and join them alongside supported calls from Apple Calendar.
 ---
 
 <section class="hero landing-hero">
   <div class="hero-copy">
     <p class="eyebrow">Viamiora for macOS</p>
-    <h1>Your meeting day, without the detours.</h1>
-    <p class="lead">See Mividas meetings alongside recognised Apple Calendar calls. Pick a time, invite people and join from the same Mac app.</p>
+    <h1>Find your next call and join it from your Mac.</h1>
+    <p class="lead">Schedule Mividas meetings and invite people. See those meetings alongside supported calls from Apple Calendar, then join from the same list.</p>
     <p class="actions"><a class="button" href="#preview">See the app</a><a class="button secondary" href="install.html">Release status</a></p>
   </div>
   <figure class="hero-art showcase-shot">
@@ -19,8 +19,8 @@ description: Viamiora brings Mividas meetings, scheduling and recognised calenda
 
 <section class="section landing-intro" id="preview">
   <p class="eyebrow">From plan to call</p>
-  <h2>The details you need, where you need them.</h2>
-  <p class="section-intro">Choose a date and time in one view. Open a meeting to find its participant and moderator links, PINs and invitations. The call itself opens inside Viamiora, with the browser available when needed.</p>
+  <h2>Pick a time and send invitations.</h2>
+  <p class="section-intro">Open a Mividas meeting to find its participant and moderator links, PINs and invitations when the portal provides them.</p>
   <div class="screenshot-grid showcase-grid">
     <figure class="showcase-shot"><a href="{{ '/assets/screenshots/schedule.png' | relative_url }}" aria-label="View the illustrative meeting planner at full size"><img src="{{ '/assets/screenshots/schedule.png' | relative_url }}" width="1200" height="840" loading="lazy" alt="Illustrative meeting planner with a weekly date picker, start and end times, duration choices, PINs and invitee fields"></a><figcaption><strong>Plan in one view.</strong> Pick a time, check your calendar and add invitees.</figcaption></figure>
     <figure class="showcase-shot"><a href="{{ '/assets/screenshots/details.png' | relative_url }}" aria-label="View the illustrative meeting details at full size"><img src="{{ '/assets/screenshots/details.png' | relative_url }}" width="1200" height="840" loading="lazy" alt="Illustrative meeting details with participant and moderator links, PINs, and invitation lists"></a><figcaption><strong>Keep the right link close.</strong> Copy guest or moderator details without leaving the app.</figcaption></figure>
@@ -29,16 +29,16 @@ description: Viamiora brings Mividas meetings, scheduling and recognised calenda
 </section>
 
 <section class="section landing-benefits">
-  <p class="eyebrow">Made for the ordinary journey</p>
-  <h2>Less switching. More clarity.</h2>
+  <p class="eyebrow">Meeting tools</p>
+  <h2>Search, check your availability and join.</h2>
   <div class="journey-grid">
-    <article><span class="journey-number">01</span><h3>Find your next call</h3><p>Search or choose a day. Portal meetings and recognised calendar links appear in the same list.</p></article>
+    <article><span class="journey-number">01</span><h3>Find a meeting</h3><p>Search the meeting list or narrow it to a day.</p></article>
     <article><span class="journey-number">02</span><h3>Plan with context</h3><p>See your calendar availability while you choose a time. Contacts help with addresses when you grant access.</p></article>
-    <article><span class="journey-number">03</span><h3>Join your way</h3><p>Open the call inside the app. If a portal does not work there, open that meeting in your browser.</p></article>
+    <article><span class="journey-number">03</span><h3>Open the call</h3><p>Join inside Viamiora when supported, or open the meeting in your browser.</p></article>
   </div>
 </section>
 
 <section class="landing-close">
-  <div><p class="eyebrow">Independent by design</p><h2>Use the portal you trust.</h2><p>Enter your HTTPS Mividas portal address. Viamiora keeps saved logins in macOS Keychain and requests Calendar or Contacts access only when you use those features.</p></div>
+  <div><p class="eyebrow">Portal setup</p><h2>Sign in to your Mividas portal.</h2><p>Use your existing portal address and account. Connecting Calendar and Contacts is optional.</p></div>
   <div class="landing-close-action"><a class="button" href="documentation.html">Explore Viamiora</a><a href="install.html">Availability and installation ↗</a></div>
 </section>
