@@ -63,6 +63,8 @@ def main() -> int:
     errors = []
     if info.get("CFBundleIdentifier") != "berlin.yuna.viamiora":
         errors.append("bundle identifier is not berlin.yuna.viamiora")
+    if info.get("CFBundlePackageType") != "APPL":
+        errors.append("CFBundlePackageType must be APPL for a macOS application")
     if not safe_executable or Path(safe_executable).name != safe_executable:
         errors.append("Info.plist has no valid CFBundleExecutable")
     display_version = info.get("CFBundleShortVersionString", "")

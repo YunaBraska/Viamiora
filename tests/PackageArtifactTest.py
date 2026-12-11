@@ -13,8 +13,11 @@ root = Path(__file__).resolve().parent.parent
 bundle = Path(sys.argv[1]).resolve()
 checker = root / "tools/check_macos_bundle.py"
 with (bundle / "Contents/Info.plist").open("rb") as stream:
-    if plistlib.load(stream).get("LSApplicationCategoryType") != "public.app-category.productivity":
-        raise SystemExit("Packaged Viamiora is missing its macOS Productivity category.")
+    info = plistlib.load(stream)
+if info.get("CFBundlePackageType") != "APPL":
+    raise SystemExit("Packaged Viamiora must declare CFBundlePackageType APPL.")
+if info.get("LSApplicationCategoryType") != "public.app-category.productivity":
+    raise SystemExit("Packaged Viamiora is missing its macOS Productivity category.")
 store = subprocess.run([sys.executable, str(checker), str(bundle), "--require-app-store"],
                        capture_output=True, text=True, check=False)
 if store.returncode == 0 or "App Store provisioning profile is missing" not in store.stderr:
@@ -33,6 +36,14 @@ with tempfile.TemporaryDirectory(prefix="viamiora-package-test-") as directory:
     if result.returncode:
         raise SystemExit(f"Snapshot package was rejected: {result.stderr}")
     info["CFBundleShortVersionString"] = info["CFBundleVersion"]
+    info.pop("CFBundlePackageType")
+    with info_path.open("wb") as stream:
+        plistlib.dump(info, stream)
+    result = subprocess.run([sys.executable, str(checker), str(broken)],
+                            capture_output=True, text=True, check=False)
+    if result.returncode == 0 or "CFBundlePackageType must be APPL" not in result.stderr:
+        raise SystemExit(f"Missing application package type was accepted: {result.stderr}")
+    info["CFBundlePackageType"] = "APPL"
     with info_path.open("wb") as stream:
         plistlib.dump(info, stream)
     notices = broken / "Contents/Resources/qt-sbom"
@@ -63,4 +74,4 @@ with tempfile.TemporaryDirectory(prefix="viamiora-package-test-") as directory:
     ], capture_output=True, text=True, check=False)
     if result.returncode == 0 or "different Qt version" not in result.stderr:
         raise SystemExit(f"Mismatched Qt build was accepted: {result.stderr}")
-print("Snapshot packages are accepted. Corrupt attribution, wrong app identity, and mismatched Qt are rejected.")
+print("Snapshot packages are accepted. Invalid app metadata, corrupt attribution, and mismatched Qt are rejected.")
