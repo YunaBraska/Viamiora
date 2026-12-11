@@ -27,10 +27,12 @@ jobs:
       version: ${{ inputs.version }}
       prepare_command: |
         set -eu
-        brew install cmake ninja
-        python3 -m venv "$RUNNER_TEMP/aqt"
-        "$RUNNER_TEMP/aqt/bin/python" -m pip install --disable-pip-version-check aqtinstall==3.3.0
+        # Both macOS runners already provide CMake and Ninja. Do not upgrade them through Homebrew.
+        cmake --version
+        ninja --version
         if ! test -d ".cache/Qt/6.12.1/macos"; then
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/python" -m pip install --disable-pip-version-check aqtinstall==3.3.0
           "$RUNNER_TEMP/aqt/bin/aqt" -c tools/aqt-sha1.ini install-qt -O .cache/Qt mac desktop 6.12.1 clang_64 \
             -m qtwebview --archives qtbase qtdeclarative qttools qttranslations qtsvg
         fi
