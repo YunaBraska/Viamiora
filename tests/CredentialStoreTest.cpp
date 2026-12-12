@@ -2,8 +2,6 @@
 
 #include <QUuid>
 #include <QtTest>
-#import <Foundation/Foundation.h>
-#include <Security/Security.h>
 
 class CredentialStoreTest final : public QObject {
     Q_OBJECT
@@ -57,9 +55,18 @@ private slots:
         QVERIFY(CredentialStore::load(host, QStringLiteral("first@example.invalid"), &error).has_value());
         QVERIFY(!CredentialStore::load(host, QStringLiteral("second@example.invalid"), &error));
         QVERIFY(error.isEmpty());
+
+        const auto first = QStringLiteral("first@example.invalid");
+        const auto replacement = QStringLiteral("Schl\u00fcssel-\U0001f512-n\u00e4sta");
+        QVERIFY2(CredentialStore::save(host, {first, replacement}, &error), qPrintable(error));
+        QCOMPARE(CredentialStore::accounts(host), QStringList{first});
+        const auto updated = CredentialStore::load(host, first, &error);
+        QVERIFY2(updated.has_value(), qPrintable(error));
+        QVERIFY(updated->password == replacement);
+        QVERIFY2(CredentialStore::remove(host, first, &error), qPrintable(error));
+        QVERIFY2(CredentialStore::remove(host, first, &error), qPrintable(error));
+        QVERIFY(CredentialStore::accounts(host).isEmpty());
     }
-
-
 };
 
 QTEST_GUILESS_MAIN(CredentialStoreTest)
