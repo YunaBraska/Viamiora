@@ -655,6 +655,11 @@
     </message>
     <message>
         <location filename="qml/Main.qml" line="1786"/>
+        <source>Installation options</source>
+        <translation>Installationsalternativ</translation>
+    </message>
+    <message>
+        <location filename="qml/Main.qml" line="1787"/>
         <source>Privacy policy</source>
         <translation>Integritetspolicy</translation>
     </message>
