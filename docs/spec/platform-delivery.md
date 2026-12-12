@@ -46,6 +46,11 @@ The [Podlord release pattern](https://github.com/YunaBraska/podlord/blob/main/do
 
 The release workflow needs repository secrets `MACOS_SIGNING_CERTIFICATE`, `MACOS_SIGNING_CERTIFICATE_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, and `MACOS_NOTARY_ISSUER_ID`. It refuses to create a distribution artifact without them. No credential values belong in the repository.
 
+After both native builds pass on a push to `main`, the shared TestFlight workflow
+signs the macOS package and uploads it to App Store Connect. This does not submit
+the build for App Review or publish a release. Product-page changes alone do not
+start an app snapshot. A manual Snapshot run builds without uploading.
+
 For the [Store package check](../../.github/workflows/app-store.yml), configure
 `MACOS_APP_STORE_APPLICATION_CERTIFICATE`, `MACOS_APP_STORE_INSTALLER_CERTIFICATE`,
 `MACOS_APP_STORE_CERTIFICATE_PASSWORD`, and Viamiora's own
