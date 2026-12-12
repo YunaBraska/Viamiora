@@ -19,21 +19,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  version:
-    runs-on: ubuntu-24.04
-    outputs:
-      value: ${{ steps.version.outputs.value }}
-    steps:
-      - id: version
-        shell: sh
-        run: |
-          set -eu
-          value=$(date -u +%Y.%m.%d | awk -F. '{ printf "%d.%d.%d-SNAPSHOT\n", $1, $2, $3 }')
-          printf 'value=%s\n' "$value" >> "$GITHUB_OUTPUT"
-
   build:
-    needs: version
-    uses: ./.github/workflows/macos-build.yml
+    uses: ./.github/workflows/build-pr.yml
+
+  testflight:
+    needs: build
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_apple_testflight.yml@8b9bd6d60a770c8abe2fcf09d0cb5594ffab17d9
     with:
-      ref: ${{ github.sha }}
-      version: ${{ needs.version.outputs.value }}
+      app_name: Viamiora
+      bundle_id: berlin.yuna.viamiora
+    secrets: inherit
