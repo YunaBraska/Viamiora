@@ -16,7 +16,7 @@ Before claiming a layout, inspect empty, populated, invalid, and active-call sta
 | iOS and iPadOS | Add native Keychain, EventKit, Contacts, permissions, and a compact layout. Test layout in a simulator and camera, microphone, audio routing, WebView, interruption, and restart on physical devices. |
 | Windows | Add OS-protected credentials and real calendar/contact providers before showing their controls. Test a clean VM package, WebView2, devices, links, install, update, and uninstall. |
 | Android | Add Keystore-backed credentials and working Calendar/Contacts adapters. Test layout in an emulator and WebView media, permissions, audio, and lifecycle on physical devices. |
-| Linux | Add a desktop secret store and supported calendar/contact path. Test package dependencies, WebEngine media, permissions, and updates on a clean desktop. |
+| Linux | The Secret Service login vault and the local Evolution Data Server address book have native integration tests. No app is packaged yet. Add the calendar path and verify package dependencies, WebEngine media, permissions, and updates on a clean desktop. |
 
 [Qt WebView uses different backends by platform](https://doc.qt.io/qt-6/qtwebview-index.html). A passing portal API test does not qualify video on another OS.
 
