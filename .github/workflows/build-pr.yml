@@ -1,6 +1,7 @@
 name: "🔍 CI · Pull Request"
 
 on:
+  workflow_call:
   pull_request:
     types:
       - opened
@@ -22,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: viamiora-pr-${{ github.event.pull_request.number || github.ref }}
+  group: viamiora-pr-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -33,10 +34,7 @@ jobs:
     steps:
       - id: version
         shell: sh
-        run: |
-          set -eu
-          value=$(date -u +%Y.%m.%d | awk -F. '{ printf "%d.%d.%d-SNAPSHOT\n", $1, $2, $3 }')
-          printf 'value=%s\n' "$value" >> "$GITHUB_OUTPUT"
+        run: date -u '+value=%Y.%-m.%-d-SNAPSHOT' >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
