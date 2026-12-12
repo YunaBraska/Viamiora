@@ -15,6 +15,25 @@ on:
         description: Rebuild and launch a second local package with modified QtWebView.
         type: boolean
         default: false
+      universal:
+        description: Build a single package for Apple Silicon and Intel.
+        type: boolean
+        default: false
+      notarize:
+        description: Require Developer ID signing and notarization for a public package.
+        type: boolean
+        default: false
+    secrets:
+      MACOS_SIGNING_CERTIFICATE:
+        required: false
+      MACOS_SIGNING_CERTIFICATE_PASSWORD:
+        required: false
+      MACOS_NOTARY_KEY:
+        required: false
+      MACOS_NOTARY_KEY_ID:
+        required: false
+      MACOS_NOTARY_ISSUER_ID:
+        required: false
 
 permissions:
   contents: read
@@ -25,6 +44,7 @@ jobs:
     with:
       ref: ${{ inputs.ref }}
       version: ${{ inputs.version }}
+      runners: ${{ inputs.universal && '["macos-15"]' || '["macos-15", "macos-15-intel"]' }}
       prepare_command: |
         set -eu
         # Both macOS runners already provide CMake and Ninja. Do not upgrade them through Homebrew.
@@ -38,24 +58,53 @@ jobs:
         fi
       build_command: |
         set -eu
+        set --
+        if [ "${{ inputs.universal }}" = true ]; then
+          set -- '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+        fi
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/.cache/Qt/6.12.1/macos" \
           -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=ON \
-          -DVIAMIORA_VERSION="$VERSION"
+          -DVIAMIORA_VERSION="$VERSION" "$@"
         cmake --build build
       test_command: |
         set -eu
         ctest --test-dir build --output-on-failure
       package_command: |
         set -eu
+        bundle=build/package/Viamiora.app
+        notarize=${{ inputs.notarize }}
+        set -- --local-test
+        if [ "$notarize" = true ]; then
+          test "${MACOS_SIGNING_IDENTITY:-}" != - && test -n "${MACOS_SIGNING_IDENTITY:-}" && test -n "${MACOS_NOTARY_PROFILE:-}" || {
+            printf 'A Developer ID identity and notary profile are required to release Viamiora.\n' >&2
+            exit 1
+          }
+          set -- --identity "$MACOS_SIGNING_IDENTITY" --timestamp
+        fi
         python3 tools/package_macos.py --app build/viamiora.app \
           --qt "$GITHUB_WORKSPACE/.cache/Qt/6.12.1/macos" \
-          --output build/package/Viamiora.app --local-test
-        python3 tests/PackageArtifactTest.py build/package/Viamiora.app
-        python3 tools/smoke_macos_bundle.py build/package/Viamiora.app
+          --output "$bundle" "$@"
+        python3 tests/PackageArtifactTest.py "$bundle"
+        python3 tools/smoke_macos_bundle.py "$bundle"
         mkdir -p build/release
         archive_name="Viamiora-${VERSION}-macos.zip"
-        ditto -c -k --keepParent build/package/Viamiora.app "build/release/${archive_name}"
+        if [ "${{ inputs.universal }}" = true ]; then
+          python3 tools/check_macos_bundle.py "$bundle" --require-signature --require-universal
+          archive_name="Viamiora-${VERSION}-macos-universal.zip"
+        fi
+        if [ "$notarize" = true ]; then
+          ditto -c -k --keepParent "$bundle" "$RUNNER_TEMP/viamiora-notary.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/viamiora-notary.zip" \
+            --keychain-profile "$MACOS_NOTARY_PROFILE" --wait --timeout 90m \
+            --output-format json > "$RUNNER_TEMP/viamiora-notary.json"
+          jq -e '.status == "Accepted"' "$RUNNER_TEMP/viamiora-notary.json" >/dev/null
+          xcrun stapler staple "$bundle"
+          xcrun stapler validate "$bundle"
+          spctl --assess --type execute --verbose "$bundle"
+          python3 tools/check_macos_bundle.py "$bundle" --require-signature --require-distribution --require-universal
+        fi
+        ditto -c -k --keepParent "$bundle" "build/release/${archive_name}"
         (cd build/release && shasum -a 256 "${archive_name}" > "${archive_name}.sha256" && \
           shasum -a 256 -c "${archive_name}.sha256")
         if [ "${{ inputs.verify_custom_qt }}" = true ] && [ "$(uname -m)" = arm64 ]; then
@@ -70,3 +119,9 @@ jobs:
         build/release/*.sha256
       report_paths: |
         build/Testing/**
+    secrets:
+      MACOS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+      MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+      MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+      MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+      MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
