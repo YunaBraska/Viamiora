@@ -25,6 +25,7 @@ signals:
     void changed();
 
 private:
+    bool readLinuxAddressBook(const QString &query);
     QVariantList m_results;
     QString m_status;
     quint64 m_requestId = 0;
