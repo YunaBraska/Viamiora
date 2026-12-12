@@ -26,6 +26,16 @@ string(REGEX REPLACE "-SNAPSHOT$" "" VIAMIORA_BUILD_VERSION "${VIAMIORA_VERSION}
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+option(VIAMIORA_VAULT_TEST_ONLY "Build the native credential store and its integration test only" OFF)
+include(CTest)
+if(VIAMIORA_VAULT_TEST_ONLY)
+    if(NOT BUILD_TESTING)
+        message(FATAL_ERROR "VIAMIORA_VAULT_TEST_ONLY requires BUILD_TESTING")
+    endif()
+    find_package(Qt6 6.4 REQUIRED COMPONENTS Core Test)
+    include(cmake/CredentialStore.cmake)
+    return()
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     message(FATAL_ERROR "The iOS/iPadOS app needs native calendar, contacts, credential, and media integration before it can be built. See docs/spec/platform-delivery.md.")
 endif()
@@ -34,7 +44,6 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
 endif()
 enable_language(OBJCXX)
 
-include(CTest)
 find_package(Qt6 6.11 REQUIRED COMPONENTS Quick QuickControls2 Network WebView Concurrent LinguistTools)
 if(BUILD_TESTING)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Test)
@@ -89,6 +98,7 @@ if(APPLE)
     endif()
 endif()
 qt_standard_project_setup(REQUIRES 6.11 I18N_TRANSLATED_LANGUAGES de sv)
+include(cmake/CredentialStore.cmake)
 
 add_executable(viamiora MACOSX_BUNDLE
     src/main.cpp
@@ -113,15 +123,14 @@ add_executable(viamiora MACOSX_BUNDLE
     src/MeetingBooking.hpp
     src/MeetingInvitation.cpp
     src/MeetingInvitation.hpp
-    src/CredentialStore.hpp
 )
 target_sources(viamiora PRIVATE assets/app-icon.icns LICENSE)
 set_source_files_properties(assets/app-icon.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set_source_files_properties(LICENSE PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set_target_properties(viamiora PROPERTIES MACOSX_BUNDLE_ICON_FILE app-icon.icns)
-target_sources(viamiora PRIVATE src/CalendarService_mac.mm src/SystemContacts_mac.mm src/CredentialStore_mac.mm src/MeetingStatus_mac.mm)
-set_source_files_properties(src/CalendarService_mac.mm src/SystemContacts_mac.mm src/CredentialStore_mac.mm src/MeetingStatus_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
-target_link_libraries(viamiora PRIVATE "-framework AppKit" "-framework EventKit" "-framework Contacts" "-framework Foundation" "-framework Security" "-framework LocalAuthentication")
+target_sources(viamiora PRIVATE src/CalendarService_mac.mm src/SystemContacts_mac.mm src/MeetingStatus_mac.mm)
+set_source_files_properties(src/CalendarService_mac.mm src/SystemContacts_mac.mm src/MeetingStatus_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+target_link_libraries(viamiora PRIVATE viamiora-credential-store "-framework AppKit" "-framework EventKit" "-framework Contacts" "-framework Foundation")
 set_target_properties(viamiora PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/Info.plist.in")
 
 set_source_files_properties(qml/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
@@ -174,15 +183,8 @@ if(BUILD_TESTING)
     target_compile_definitions(portal-session-test PRIVATE
         VIAMIORA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         VIAMIORA_VERSION="${VIAMIORA_VERSION}")
-    target_sources(portal-session-test PRIVATE src/CredentialStore_mac.mm)
-    set_source_files_properties(src/CredentialStore_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
-    target_link_libraries(portal-session-test PRIVATE "-framework Security" "-framework Foundation" "-framework LocalAuthentication")
+    target_link_libraries(portal-session-test PRIVATE viamiora-credential-store)
     add_test(NAME portal-session COMMAND portal-session-test)
-    add_executable(credential-store-test tests/CredentialStoreTest.mm src/CredentialStore_mac.mm src/CredentialStore.hpp)
-    set_source_files_properties(tests/CredentialStoreTest.mm src/CredentialStore_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
-    target_include_directories(credential-store-test PRIVATE src)
-    target_link_libraries(credential-store-test PRIVATE Qt6::Test "-framework Security" "-framework Foundation" "-framework LocalAuthentication")
-    add_test(NAME keychain COMMAND credential-store-test)
     add_executable(meeting-status-test tests/MeetingStatusTest.mm src/MeetingStatus_mac.mm src/MeetingStatus.hpp)
     set_source_files_properties(tests/MeetingStatusTest.mm src/MeetingStatus_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     target_include_directories(meeting-status-test PRIVATE src)
