@@ -7,13 +7,9 @@ build_number=${2:?missing App Store build number}
 : "${MACOS_APP_STORE_PROFILE_PATH:?missing App Store provisioning profile}"
 : "${RUNNER_TEMP:?missing temporary runner directory}"
 
-qt_version=6.12.1
-qt="$RUNNER_TEMP/Qt/$qt_version/macos"
-brew install cmake ninja
-python3 -m venv "$RUNNER_TEMP/aqt"
-"$RUNNER_TEMP/aqt/bin/python" -m pip install --disable-pip-version-check aqtinstall==3.3.0
-"$RUNNER_TEMP/aqt/bin/aqt" -c tools/aqt-sha1.ini install-qt -O "$RUNNER_TEMP/Qt" mac desktop "$qt_version" clang_64 \
-  -m qtwebview --archives qtbase qtdeclarative qttools qttranslations qtsvg
+cmake --version
+ninja --version
+qt=$(sh scripts/prepare-qt.sh "$RUNNER_TEMP/Qt")
 
 cmake -S . -B build-store -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 \
