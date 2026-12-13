@@ -1,6 +1,7 @@
 name: "🔍 CI · Pull Request"
 
 on:
+  workflow_call:
   pull_request:
     types:
       - opened
@@ -22,26 +23,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: viamiora-pr-${{ github.event.pull_request.number || github.ref }}
+  group: viamiora-pr-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   version:
     runs-on: ubuntu-24.04
     outputs:
-      value: ${{ steps.version.outputs.value }}
+      value: ${{ steps.version.outputs.version }}-SNAPSHOT
     steps:
       - id: version
-        shell: sh
-        run: |
-          set -eu
-          value=$(date -u +%Y.%m.%d | awk -F. '{ printf "%d.%d.%d-SNAPSHOT\n", $1, $2, $3 }')
-          printf 'value=%s\n' "$value" >> "$GITHUB_OUTPUT"
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
 
   build:
     needs: version
     uses: ./.github/workflows/macos-build.yml
     with:
-      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Use the same revision as the local reusable workflow, including main on PRs.
+      ref: ${{ github.sha }}
       version: ${{ needs.version.outputs.value }}
       verify_custom_qt: ${{ inputs.verify_custom_qt == true }}

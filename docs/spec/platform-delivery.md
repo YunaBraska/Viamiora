@@ -1,6 +1,6 @@
 # Platform delivery
 
-**Current support: local macOS build and package smoke test.** CMake rejects iOS, iPadOS, Windows, Android, and Linux until their native adapters exist. The Qt 6.12.1 macOS kit supports macOS 14.4 and later. No Developer ID signed, notarized distribution or automatic updater has been qualified.
+**Current support: local macOS build and package smoke test.** CMake rejects iOS, iPadOS, Windows, Android, and Linux until their native adapters exist. The macOS kit in `tools/qt-version` supports macOS 14.4 and later. Both package channels use `scripts/prepare-qt.sh`. Update the QtWebView source revision and checksum alongside any kit change, then run the modified QtWebView check. No Developer ID signed, notarized distribution or automatic updater has been qualified.
 
 ## One journey, adaptable layout
 
@@ -45,6 +45,10 @@ To use your own compatible SDK instead, follow the README's CMake build with its
 The [Podlord release pattern](https://github.com/YunaBraska/podlord/blob/main/docs/release-channels.md) separates source qualification, direct downloads, and store submission. Viamiora uses the shared C++ macOS build for pull requests and main snapshots on native Apple Silicon and Intel runners. Snapshots are private CI artifacts. The weekly release workflow builds one universal app, signs it with Developer ID, notarizes and staples it, then creates the matching GitHub release only after every check succeeds.
 
 The release workflow needs repository secrets `MACOS_SIGNING_CERTIFICATE`, `MACOS_SIGNING_CERTIFICATE_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, and `MACOS_NOTARY_ISSUER_ID`. It refuses to create a distribution artifact without them. No credential values belong in the repository.
+
+App merges and manual Snapshot runs on `main` send a signed build to TestFlight
+after both native builds pass. They do not publish a release or submit it for review.
+Use the Pull Request workflow to test without uploading. Pages-only changes skip Snapshot.
 
 For the [Store package check](../../.github/workflows/app-store.yml), configure
 `MACOS_APP_STORE_APPLICATION_CERTIFICATE`, `MACOS_APP_STORE_INSTALLER_CERTIFICATE`,

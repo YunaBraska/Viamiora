@@ -11,18 +11,14 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
-      date: ${{ steps.version.outputs.date }}
+      date: ${{ steps.version.outputs.version }}
     steps:
       - id: version
-        shell: sh
-        run: |
-          set -eu
-          version=$(date -u +%Y.%m.%d | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 }')
-          printf 'date=%s\n' "$version" >> "$GITHUB_OUTPUT"
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
 
   package:
     needs: version
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@a8d3200ec561567d16384fbd007fbbc9db8942dd
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
     with:
       app_name: Viamiora
       bundle_id: berlin.yuna.viamiora
