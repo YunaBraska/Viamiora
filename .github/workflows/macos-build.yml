@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@8b9bd6d60a770c8abe2fcf09d0cb5594ffab17d9
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
     with:
       ref: ${{ inputs.ref }}
       version: ${{ inputs.version }}
@@ -50,12 +50,8 @@ jobs:
         # Both macOS runners already provide CMake and Ninja. Do not upgrade them through Homebrew.
         cmake --version
         ninja --version
-        if ! test -d ".cache/Qt/6.12.1/macos"; then
-          python3 -m venv "$RUNNER_TEMP/aqt"
-          "$RUNNER_TEMP/aqt/bin/python" -m pip install --disable-pip-version-check aqtinstall==3.3.0
-          "$RUNNER_TEMP/aqt/bin/aqt" -c tools/aqt-sha1.ini install-qt -O .cache/Qt mac desktop 6.12.1 clang_64 \
-            -m qtwebview --archives qtbase qtdeclarative qttools qttranslations qtsvg
-        fi
+        qt=$(sh scripts/prepare-qt.sh "$GITHUB_WORKSPACE/.cache/Qt")
+        echo "VIAMIORA_QT=$qt" >> "$GITHUB_ENV"
       build_command: |
         set -eu
         set --
@@ -63,7 +59,7 @@ jobs:
           set -- '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
         fi
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/.cache/Qt/6.12.1/macos" \
+          -DCMAKE_PREFIX_PATH="$VIAMIORA_QT" \
           -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=ON \
           -DVIAMIORA_VERSION="$VERSION" "$@"
         cmake --build build
@@ -83,7 +79,7 @@ jobs:
           set -- --identity "$MACOS_SIGNING_IDENTITY" --timestamp
         fi
         python3 tools/package_macos.py --app build/viamiora.app \
-          --qt "$GITHUB_WORKSPACE/.cache/Qt/6.12.1/macos" \
+          --qt "$VIAMIORA_QT" \
           --output "$bundle" "$@"
         python3 tests/PackageArtifactTest.py "$bundle"
         python3 tools/smoke_macos_bundle.py "$bundle"
@@ -108,12 +104,12 @@ jobs:
         (cd build/release && shasum -a 256 "${archive_name}" > "${archive_name}.sha256" && \
           shasum -a 256 -c "${archive_name}.sha256")
         if [ "${{ inputs.verify_custom_qt }}" = true ] && [ "$(uname -m)" = arm64 ]; then
-          sh scripts/verify-custom-qt.sh "$GITHUB_WORKSPACE/.cache/Qt/6.12.1/macos"
+          sh scripts/verify-custom-qt.sh "$VIAMIORA_QT"
         fi
       cache_paths: |
         .cache/Qt
         build/compiler-cache
-      cache_inputs: '["CMakeLists.txt", "tools/aqt-sha1.ini", "tools/package_macos.py"]'
+      cache_inputs: '["CMakeLists.txt", "tools/aqt-sha1.ini", "tools/qt-version", "tools/requirements.txt", "scripts/prepare-qt.sh", "tools/package_macos.py"]'
       package_paths: |
         build/release/*.zip
         build/release/*.sha256

@@ -1,6 +1,6 @@
 # Platform delivery
 
-**Current support: local macOS build and package smoke test.** CMake rejects iOS, iPadOS, Windows, Android, and Linux until their native adapters exist. The Qt 6.12.1 macOS kit supports macOS 14.4 and later. No Developer ID signed, notarized distribution or automatic updater has been qualified.
+**Current support: local macOS build and package smoke test.** CMake rejects iOS, iPadOS, Windows, Android, and Linux until their native adapters exist. The macOS kit in `tools/qt-version` supports macOS 14.4 and later. Both package channels use `scripts/prepare-qt.sh`. Update the QtWebView source revision and checksum alongside any kit change, then run the modified QtWebView check. No Developer ID signed, notarized distribution or automatic updater has been qualified.
 
 ## One journey, adaptable layout
 

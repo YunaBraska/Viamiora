@@ -1,15 +1,15 @@
 #!/bin/sh
 set -eu
 
-qt_input=${1:?pass the Qt 6.12.1 macOS SDK directory}
+qt_input=${1:?pass the Qt macOS SDK directory}
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-test "$("$qt_input/bin/qtpaths" --qt-version)" = 6.12.1
+test "$("$qt_input/bin/qtpaths" --qt-version)" = "$(cat "$root/tools/qt-version")"
 work=$(mktemp -d "${TMPDIR:-/tmp}/viamiora-qt-rebuild.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 sdk="$work/sdk"
 ditto "$qt_input" "$sdk"
 
-# QtWebView v6.12.1 is rebuilt against the same Qt kit in a disposable prefix.
+# QtWebView is rebuilt against the same Qt kit in a disposable prefix.
 # Its only change is a line emitted by QtWebView::initialize(), not by Viamiora.
 revision=888911097a7bfe8ca865b3d5e89f4c7e944543cf
 archive="$work/qtwebview.tar.gz"
