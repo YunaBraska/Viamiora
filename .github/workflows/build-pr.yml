@@ -38,6 +38,8 @@ jobs:
 
   build:
     needs: version
+    # On main the PR-only scope check is skipped, but a successful version still requires both builds.
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
     uses: ./.github/workflows/macos-build.yml
     with:
       # Use the same revision as the local reusable workflow, including main on PRs.
