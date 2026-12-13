@@ -6,8 +6,8 @@ on:
       - main
     paths-ignore:
       - README.md
-      - docs/**
-      - doc/**
+      - docs/Page/**
+      - docs/app-store/**
       - .github/workflows/product-pages.yml
   workflow_dispatch:
 
@@ -24,7 +24,7 @@ jobs:
 
   testflight:
     needs: build
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_apple_testflight.yml@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_apple_testflight.yml@398f8098808ee024f7b727d052ce1e60d09a6677
     with:
       app_name: Viamiora
       bundle_id: berlin.yuna.viamiora

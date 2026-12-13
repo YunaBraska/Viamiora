@@ -7,11 +7,6 @@ on:
       - opened
       - synchronize
       - reopened
-    paths-ignore:
-      - README.md
-      - docs/**
-      - doc/**
-      - .github/workflows/product-pages.yml
   workflow_dispatch:
     inputs:
       verify_custom_qt:
@@ -27,13 +22,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@398f8098808ee024f7b727d052ce1e60d09a6677
+
   version:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     outputs:
       value: ${{ steps.version.outputs.version }}-SNAPSHOT
     steps:
       - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@398f8098808ee024f7b727d052ce1e60d09a6677
 
   build:
     needs: version
