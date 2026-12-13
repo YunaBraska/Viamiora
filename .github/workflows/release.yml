@@ -25,7 +25,7 @@ jobs:
       exists: ${{ steps.availability.outputs.exists }}
     steps:
       - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
       - id: availability
         if: ${{ !inputs.package_only }}
         shell: sh
@@ -63,7 +63,7 @@ jobs:
     if: ${{ !inputs.package_only && needs.version.outputs.exists != 'true' }}
     permissions:
       contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@629b0133e7ea61a0cbb1d33b44cfb5ac0f36eecf
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@b56b8eaf19eb997e99c4efef75580f3b18bd1f0a
     with:
       artifact_name: release-macos-ARM64
       commit_sha: ${{ github.sha }}
