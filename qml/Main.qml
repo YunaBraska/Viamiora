@@ -1785,6 +1785,8 @@ ApplicationWindow {
                     SelectableText { text: qsTr("Version ") + appWindow.appVersion; color: appWindow.muted }
                     LinkAction { text: qsTr("Installation options") + " ↗"; onClicked: Qt.openUrlExternally("https://yunabraska.github.io/Viamiora/install.html") }
                     LinkAction { text: qsTr("Privacy policy") + " ↗"; onClicked: Qt.openUrlExternally("https://yunabraska.github.io/Viamiora/privacy.html") }
+                    LinkAction { text: "GitHub ↗"; onClicked: Qt.openUrlExternally("https://github.com/YunaBraska/Viamiora") }
+                    LinkAction { text: qsTr("Report an issue") + " ↗"; onClicked: Qt.openUrlExternally("https://github.com/YunaBraska/Viamiora/issues/new") }
                     LinkAction { text: "Apache-2.0 ↗"; onClicked: Qt.openUrlExternally("https://www.apache.org/licenses/LICENSE-2.0") }
                     LinkAction { text: qsTr("Independent app for Mividas") + " ↗"; onClicked: Qt.openUrlExternally("https://www.mividas.com/product-suite/meeting-portal/") }
                     SelectableText { text: qsTr("Dependencies"); color: appWindow.ink; font.pixelSize: 19; font.weight: Font.DemiBold; Layout.topMargin: 12 }

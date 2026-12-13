@@ -664,6 +664,11 @@
         <translation>Datenschutzerklärung</translation>
     </message>
     <message>
+        <location filename="qml/Main.qml" line="1789"/>
+        <source>Report an issue</source>
+        <translation>Problem melden</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1751"/>
         <location filename="qml/Main.qml" line="1826"/>
         <location filename="qml/Main.qml" line="1997"/>
