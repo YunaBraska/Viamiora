@@ -194,7 +194,7 @@ endif()
 file(GLOB catalogs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Viamiora_*.ts")
 set(translation_targets viamiora)
 if(BUILD_TESTING)
-    list(APPEND translation_targets portal-config-test)
+    list(APPEND translation_targets portal-config-test portal-session-test)
 endif()
 qt_add_translations(TARGETS ${translation_targets} SOURCE_TARGETS viamiora
     TS_FILES ${catalogs} RESOURCE_PREFIX /i18n
