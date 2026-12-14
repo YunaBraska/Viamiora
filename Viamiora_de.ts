@@ -655,8 +655,18 @@
     </message>
     <message>
         <location filename="qml/Main.qml" line="1786"/>
+        <source>Installation options</source>
+        <translation>Bezugsquellen</translation>
+    </message>
+    <message>
+        <location filename="qml/Main.qml" line="1787"/>
         <source>Privacy policy</source>
         <translation>Datenschutzerklärung</translation>
+    </message>
+    <message>
+        <location filename="qml/Main.qml" line="1789"/>
+        <source>Report an issue</source>
+        <translation>Problem melden</translation>
     </message>
     <message>
         <location filename="qml/Main.qml" line="1751"/>

@@ -9,6 +9,9 @@ class SystemContactsLinuxTest final : public QObject {
 
 private slots:
     void searchesTheDesktopAddressBookWithoutCopyingIt() {
+        const auto testData = qgetenv("VIAMIORA_TEST_ADDRESS_BOOK");
+        QVERIFY2(!testData.isEmpty() && testData == qgetenv("XDG_DATA_HOME"),
+                 "Run in a disposable D-Bus session as in credential-store.yml, never in the user's address book.");
         const std::unique_ptr<ESourceRegistry, decltype(&g_object_unref)> registry(
             e_source_registry_new_sync(nullptr, nullptr), g_object_unref);
         QVERIFY(registry);
