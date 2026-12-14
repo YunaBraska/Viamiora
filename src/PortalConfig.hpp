@@ -14,6 +14,7 @@ class PortalConfig final : public QObject {
     Q_PROPERTY(QString lastUsername READ lastUsername NOTIFY changed)
     Q_PROPERTY(QVariantList roomLinks READ roomLinks NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QVariantList languages READ languages CONSTANT)
     Q_PROPERTY(QString language READ language NOTIFY changed)
     Q_PROPERTY(QString appearance READ appearance NOTIFY changed)
 
@@ -25,6 +26,7 @@ public:
     [[nodiscard]] QString lastUsernameFor(const QString &origin) const;
     [[nodiscard]] QVariantList roomLinks() const;
     [[nodiscard]] QString error() const;
+    [[nodiscard]] QVariantList languages() const;
     [[nodiscard]] QString language() const;
     [[nodiscard]] QString appearance() const;
     Q_INVOKABLE bool setLanguage(const QString &language);

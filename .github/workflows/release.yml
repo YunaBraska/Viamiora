@@ -4,6 +4,10 @@ name: "🏷️ CD · Release"
 on:
   workflow_dispatch:
     inputs:
+      force:
+        description: Release unchanged source without replacing an existing version.
+        type: boolean
+        default: false
       package_only:
         description: Test the universal macOS package without signing secrets or a public release.
         type: boolean
@@ -22,27 +26,20 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       value: ${{ steps.version.outputs.version }}
-      exists: ${{ steps.availability.outputs.exists }}
+      publish: ${{ steps.version.outputs.release }}
     steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@398f8098808ee024f7b727d052ce1e60d09a6677
-      - id: availability
-        if: ${{ !inputs.package_only }}
-        shell: sh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -eu
-          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            printf 'exists=true\n' >> "$GITHUB_OUTPUT"
-          else
-            printf 'exists=false\n' >> "$GITHUB_OUTPUT"
-          fi
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
+        with:
+          release: ${{ !inputs.package_only && (inputs.force && 'force' || 'auto') || '' }}
 
   package:
     needs: version
-    if: needs.version.outputs.exists != 'true'
+    if: inputs.package_only || needs.version.outputs.publish == 'true'
     uses: ./.github/workflows/macos-build.yml
     with:
       ref: ${{ github.sha }}
@@ -60,10 +57,10 @@ jobs:
     needs:
       - version
       - package
-    if: ${{ !inputs.package_only && needs.version.outputs.exists != 'true' }}
+    if: ${{ !inputs.package_only && needs.version.outputs.publish == 'true' }}
     permissions:
       contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@398f8098808ee024f7b727d052ce1e60d09a6677
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
     with:
       artifact_name: release-macos-ARM64
       commit_sha: ${{ github.sha }}

@@ -1668,22 +1668,18 @@ ApplicationWindow {
                         SelectableText { text: qsTr("Language"); color: appWindow.ink; Layout.fillWidth: true }
                         ComboBox {
                             id: languageChoice
-                            model: [
-                                { name: qsTr("System default"), code: "" },
-                                { name: "English", code: "en" },
-                                { name: "Deutsch", code: "de" },
-                                { name: "Svenska", code: "sv" }
-                            ]
+                            model: [{ name: qsTr("System default"), code: "" }].concat(appWindow.portalConfig.languages)
+                            valueRole: "code"
                             textRole: "name"
                             Accessible.name: qsTr("Language")
                             onActivated: function(index) {
-                                appWindow.portalConfig.setLanguage(index === 1 ? "en" : index === 2 ? "de" : index === 3 ? "sv" : "")
+                                appWindow.portalConfig.setLanguage(currentValue)
                             }
                         }
                         Binding {
                             target: languageChoice
                             property: "currentIndex"
-                            value: appWindow.portalConfig.language === "sv" ? 3 : appWindow.portalConfig.language === "de" ? 2 : appWindow.portalConfig.language === "en" ? 1 : 0
+                            value: languageChoice.model.findIndex(item => item.code === appWindow.portalConfig.language)
                         }
                     }
                     RowLayout {

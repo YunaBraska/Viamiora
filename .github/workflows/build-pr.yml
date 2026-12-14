@@ -24,17 +24,17 @@ concurrency:
 jobs:
   changes:
     if: github.event_name == 'pull_request'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@398f8098808ee024f7b727d052ce1e60d09a6677
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
 
   version:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: ${{ !cancelled() && needs.changes.result != 'failure' && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     outputs:
       value: ${{ steps.version.outputs.version }}-SNAPSHOT
     steps:
       - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@398f8098808ee024f7b727d052ce1e60d09a6677
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
 
   build:
     needs: version
