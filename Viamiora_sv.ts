@@ -6,65 +6,65 @@
     <message>
         <location filename="src/CalendarService_mac.mm" line="37"/>
         <source>Connect your local calendar to check a time.</source>
-        <translation type="unfinished"></translation>
+        <translation>Anslut din lokala kalender för att kontrollera en tid.</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="111"/>
         <source>Choose a valid day.</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj en giltig dag.</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="123"/>
         <source>Waiting for calendar permission…</source>
-        <translation type="unfinished"></translation>
+        <translation>Väntar på kalendertillstånd…</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="138"/>
         <source>Calendar access failed. Try again in System Settings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Åtkomst till kalendern misslyckades. Försök igen i Systeminställningar.</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="139"/>
         <location filename="src/CalendarService_mac.mm" line="165"/>
         <location filename="src/CalendarService_mac.mm" line="339"/>
         <source>Calendar access is off. Enable it in System Settings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kalenderåtkomst är avstängd. Aktivera den i Systeminställningar.</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="181"/>
         <source>Reading local calendar…</source>
-        <translation type="unfinished"></translation>
+        <translation>Läser lokal kalender…</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="257"/>
         <location filename="src/CalendarService_mac.mm" line="340"/>
         <source>Local calendar could not be read. Try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att läsa den lokala kalendern. Försök igen.</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="274"/>
         <source>No calendar calls in this date range.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga kalendersamtal i detta datumintervall.</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="287"/>
         <source>Connect your local calendar to find a free time.</source>
-        <translation type="unfinished"></translation>
+        <translation>Anslut din lokala kalender för att hitta en ledig tid.</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="293"/>
         <source>Finding a free hour…</source>
-        <translation type="unfinished"></translation>
+        <translation>Att hitta en ledig timme…</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="341"/>
         <source>Next free hour on your calendar.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nästa lediga timme i din kalender.</translation>
     </message>
     <message>
         <location filename="src/CalendarService_mac.mm" line="342"/>
         <source>No free daytime hour found in the next 14 days.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga lediga timmar hittades under de närmaste 14 dagarna.</translation>
     </message>
 </context>
 <context>
@@ -72,34 +72,34 @@
     <message>
         <location filename="src/ContactStore.cpp" line="37"/>
         <source>Recent addresses could not be read.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att läsa de senaste adresserna.</translation>
     </message>
     <message>
         <location filename="src/ContactStore.cpp" line="42"/>
         <source>Recent addresses file is too large. It was not changed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Filen med de senaste adresserna är för stor. Den har inte ändrats.</translation>
     </message>
     <message>
         <location filename="src/ContactStore.cpp" line="53"/>
         <location filename="src/ContactStore.cpp" line="62"/>
         <location filename="src/ContactStore.cpp" line="70"/>
         <source>Recent addresses file is invalid. It was not changed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Filen med de senaste adresserna är ogiltig. Den har inte ändrats.</translation>
     </message>
     <message>
         <location filename="src/ContactStore.cpp" line="80"/>
         <source>Recent addresses could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att uppdatera de senaste adresserna.</translation>
     </message>
     <message>
         <location filename="src/ContactStore.cpp" line="116"/>
         <source>Enter a valid email address.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange en giltig e-postadress.</translation>
     </message>
     <message>
         <location filename="src/ContactStore.cpp" line="133"/>
         <source>Recent address could not be saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den senaste adressen kunde inte sparas.</translation>
     </message>
 </context>
 <context>
@@ -107,27 +107,27 @@
     <message>
         <location filename="src/CredentialStore_mac.mm" line="57"/>
         <source>The saved login could not be read from Keychain.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den sparade inloggningen kunde inte läsas från Keychain.</translation>
     </message>
     <message>
         <location filename="src/CredentialStore_mac.mm" line="62"/>
         <source>The saved login is invalid.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den sparade inloggningen är ogiltig.</translation>
     </message>
     <message>
         <location filename="src/CredentialStore_mac.mm" line="84"/>
         <source>The login worked, but it could not be saved in Keychain.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inloggningen fungerade, men den kunde inte sparas i Keychain.</translation>
     </message>
     <message>
         <location filename="src/CredentialStore_mac.mm" line="90"/>
         <source>Choose an account to forget.</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj ett konto att glömma.</translation>
     </message>
     <message>
         <location filename="src/CredentialStore_mac.mm" line="97"/>
         <source>The saved login could not be removed from Keychain.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den sparade inloggningen kunde inte tas bort från Keychain.</translation>
     </message>
 </context>
 <context>
@@ -845,6 +845,42 @@
         <source>Retry</source>
         <translation>Försök igen</translation>
     </message>
+    <message>
+        <source>Change time</source>
+        <translation>Ändra tid</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Sparar …</translation>
+    </message>
+    <message>
+        <source>Save time</source>
+        <translation>Spara tid och pengar</translation>
+    </message>
+    <message>
+        <source>Close invitations</source>
+        <translation>Stäng inbjudningar</translation>
+    </message>
+    <message>
+        <source>Invite people</source>
+        <translation>Bjud in personer</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Läs in mer...</translation>
+    </message>
+    <message>
+        <source>Send invitations</source>
+        <translation>Skicka ut inbjudningar</translation>
+    </message>
+    <message>
+        <source>Enter a valid time.</source>
+        <translation>Ange en giltig tid.</translation>
+    </message>
+    <message>
+        <source>Choose a future time.</source>
+        <translation>Välj en framtida tidpunkt.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingStatus</name>
@@ -879,32 +915,32 @@
     <message>
         <location filename="src/PortalConfig.cpp" line="61"/>
         <source>Saved portal address is invalid. Enter the portal address.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den sparade portaladressen är ogiltig. Ange portaladressen.</translation>
     </message>
     <message>
         <location filename="src/PortalConfig.cpp" line="112"/>
         <source>Enter a name and a complete HTTPS meeting link.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange ett namn och en komplett HTTPS-möteslänk.</translation>
     </message>
     <message>
         <location filename="src/PortalConfig.cpp" line="125"/>
         <source>Meeting link could not be saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att spara möteslänken.</translation>
     </message>
     <message>
         <location filename="src/PortalConfig.cpp" line="144"/>
         <source>Meeting link could not be removed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att ta bort möteslänken.</translation>
     </message>
     <message>
         <location filename="src/PortalConfig.cpp" line="157"/>
         <source>Enter a complete HTTPS portal address.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange en fullständig HTTPS-portaladress.</translation>
     </message>
     <message>
         <location filename="src/PortalConfig.cpp" line="175"/>
         <source>Portal address could not be saved.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att spara portaladressen.</translation>
     </message>
 </context>
 <context>
@@ -912,7 +948,7 @@
     <message>
         <location filename="src/PortalSessionDetails.cpp" line="43"/>
         <source>This meeting is no longer available. Refresh the overview.</source>
-        <translation type="unfinished"></translation>
+        <translation>Detta möte är inte längre tillgängligt. Uppdatera översikten.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionDetails.cpp" line="67"/>
@@ -923,12 +959,12 @@
     <message>
         <location filename="src/PortalSessionDetails.cpp" line="74"/>
         <source>Meeting links could not be loaded. Open the meeting in your browser.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att läsa in möteslänkar. Öppna mötet i webbläsaren.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionDetails.cpp" line="84"/>
         <source>The portal returned an unsupported meeting detail.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalen returnerade en mötesinformation som inte stöds.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionDetails.cpp" line="186"/>
@@ -938,7 +974,7 @@
     <message>
         <location filename="src/PortalSessionDetails.cpp" line="209"/>
         <source>This meeting has no shareable links in the portal response.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det här mötet har inga delningsbara länkar i portalsvaret.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionDetails.cpp" line="226"/>
@@ -965,213 +1001,233 @@
     <message>
         <location filename="src/PortalSession.cpp" line="45"/>
         <source>Portal changed. Sign in to the new portal.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalen har ändrats. Logga in på den nya portalen.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="110"/>
         <source>Choose a valid portal address first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj en giltig portaladress först.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="115"/>
         <source>Enter your username and password.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange ditt användarnamn och lösenord.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="129"/>
         <location filename="src/PortalSession.cpp" line="141"/>
         <source>Preparing sign-in…</source>
-        <translation type="unfinished"></translation>
+        <translation>Förbereder inloggning …</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="134"/>
         <source>Enter your password.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange ditt användarnamn och lösenord.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="184"/>
         <location filename="src/PortalSession.cpp" line="342"/>
         <source>Saved password unavailable. Enter it again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det sparade lösenordet är inte tillgängligt, ange det igen.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="220"/>
         <source>Signing in…</source>
-        <translation type="unfinished"></translation>
+        <translation>Logga in på...</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="237"/>
         <source>Secure connection failed. Check this Mac&apos;s certificate trust settings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Säker anslutning misslyckades. Kontrollera inställningarna för Mac-datorns certifikatförtroende.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="238"/>
         <source>The portal login page could not be loaded. Try again or open the portal in your browser.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inloggningssidan till portalen kunde inte läsas in, försök igen eller öppna portalen i din webbläsare.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="255"/>
         <source>This portal&apos;s sign-in form is not supported. Open it in your browser.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalens inloggningsformulär stöds inte. Öppna det i din webbläsare.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="277"/>
         <source>Sign-in failed. Check the portal address and try again in your browser if needed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inloggning misslyckades. Kontrollera portaladressen och försök igen i din webbläsare om det behövs.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="281"/>
         <source>Sign-in was not accepted. Check your username and password.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange ditt användarnamn och lösenord för att logga in på webbplatsen:</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="314"/>
         <source>Saved account removed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det sparade kontot har tagits bort.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="315"/>
         <source>Password removed, but the username could not be forgotten.</source>
-        <translation type="unfinished"></translation>
+        <translation>Lösenordet togs bort, men användarnamnet kunde inte glömmas bort.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="332"/>
         <source>Switching account…</source>
-        <translation type="unfinished"></translation>
+        <translation>Byter konto …</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="353"/>
         <location filename="src/PortalSession.cpp" line="373"/>
         <source>Signed out.</source>
-        <translation type="unfinished"></translation>
+        <translation>Utloggad.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="359"/>
         <source>Signing out…</source>
-        <translation type="unfinished"></translation>
+        <translation>Logga in Logga ut</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="374"/>
         <source>Signed out here. Portal sign-out could not be confirmed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Loggade ut här. Det gick inte att bekräfta utloggning från portalen.</translation>
     </message>
     <message>
         <location filename="src/PortalSession.cpp" line="383"/>
         <location filename="src/PortalSessionMeetings.cpp" line="231"/>
         <source>Booking could not be confirmed. Check the portal before trying again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bokningen kunde inte bekräftas. Kontrollera portalen innan du försöker igen.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="56"/>
         <source>Sign in to see upcoming meetings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Logga in för att se kommande möten.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="62"/>
         <source>Loading meetings…</source>
-        <translation type="unfinished"></translation>
+        <translation>Laddar möten …</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="103"/>
         <location filename="src/PortalSessionMeetings.cpp" line="136"/>
         <source>Past meetings could not be loaded. Open the portal if needed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att läsa in tidigare möten. Öppna portalen om det behövs.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="143"/>
         <source>This portal does not provide a usable meeting history.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den här portalen tillhandahåller inte en användbar möteshistorik.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="153"/>
         <source>More past meetings are available in the portal.</source>
-        <translation type="unfinished"></translation>
+        <translation>Fler tidigare möten finns tillgängliga i portalen.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="219"/>
         <location filename="src/PortalSessionMeetings.cpp" line="237"/>
         <source>The session expired. Sign in again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sessionen har gått ut. Logga in igen.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="239"/>
         <source>Meetings could not be loaded. Try signing in again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det gick inte att läsa in möten. Försök logga in igen.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="242"/>
         <source>Meetings could not be refreshed. The last results remain visible.</source>
-        <translation type="unfinished"></translation>
+        <translation>Möten kunde inte uppdateras. De senaste resultaten är fortfarande synliga.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="251"/>
         <source>The portal returned an unsupported meeting list. Open the portal in your browser.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalen returnerade en möteslista som inte stöds. Öppna portalen i webbläsaren.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="252"/>
         <source>The portal returned an unsupported update. The last meetings remain visible.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalen returnerade en uppdatering som inte stöds. De senaste mötena är fortfarande synliga.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="277"/>
         <source>Booking could not be confirmed. Check the overview or portal before trying again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bokningen kunde inte bekräftas. Kontrollera översikten eller portalen innan du försöker igen.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionMeetings.cpp" line="304"/>
         <source>Login could not be saved for next time.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inloggning kunde inte sparas till nästa gång.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="73"/>
         <source>Check the meeting details and try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontrollera mötesinformationen och försök igen.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="81"/>
         <source>The portal session cannot confirm this booking. Open the portal in your browser.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalsessionen kan inte bekräfta denna bokning. Öppna portalen i din webbläsare.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="86"/>
         <source>Creating meeting…</source>
-        <translation type="unfinished"></translation>
+        <translation>Skapa ett möte…</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="120"/>
         <source>The portal booking form is unavailable. Open the portal in your browser.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalens bokningsformulär är inte tillgängligt. Öppna portalen i din webbläsare.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="157"/>
         <source>The portal refused the booking. Sign in again or open the portal.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalen avvisade bokningen. Logga in igen eller öppna portalen.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="158"/>
         <source>The portal could not accept these meeting details. Check them in the portal.</source>
-        <translation type="unfinished"></translation>
+        <translation>Portalen kunde inte acceptera dessa mötesuppgifter. Kontrollera dem i portalen.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="164"/>
         <source>Checking whether the meeting was created…</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontrollerar om mötet skapades…</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="180"/>
         <source>Sending invitations…</source>
-        <translation type="unfinished"></translation>
+        <translation>Skickar inbjudningar…</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="189"/>
         <source>Invitations submitted.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inbjudningarna har skickats.</translation>
     </message>
     <message>
         <location filename="src/PortalSessionBooking.cpp" line="190"/>
         <source>Some invitations could not be sent here. Add them in the portal.</source>
         <translation>Vissa inbjudningar kunde inte skickas här. Lägg till dem i portalen.</translation>
+    </message>
+    <message>
+        <source>Time change was not confirmed. Check the portal.</source>
+        <translation>Tidsändringen har inte bekräftats. Kontrollera portalen.</translation>
+    </message>
+    <message>
+        <source>Time updated.</source>
+        <translation>Tiden har uppdaterats.</translation>
+    </message>
+    <message>
+        <source>Choose a future time and try again.</source>
+        <translation>Välj en framtida tid och försök igen.</translation>
+    </message>
+    <message>
+        <source>Time cannot be changed here. Open the portal.</source>
+        <translation>Tiden kan inte ändras här. Öppna portalen.</translation>
+    </message>
+    <message>
+        <source>Choose someone who has not been invited yet.</source>
+        <translation>Välj någon som inte har bjudits in ännu.</translation>
     </message>
 </context>
 <context>
@@ -1179,13 +1235,13 @@
     <message>
         <location filename="src/SystemContacts_mac.mm" line="11"/>
         <source>Search your macOS Contacts when needed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sök dina macOS kontakter när det behövs.</translation>
     </message>
     <message>
         <location filename="src/SystemContacts_mac.mm" line="28"/>
         <location filename="src/SystemContacts_mac.mm" line="48"/>
         <source>Contacts access is on.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontaktåtkomst är aktiverat.</translation>
     </message>
     <message>
         <location filename="src/SystemContacts_mac.mm" line="33"/>
@@ -1193,39 +1249,39 @@
         <location filename="src/SystemContacts_mac.mm" line="81"/>
         <location filename="src/SystemContacts_mac.mm" line="89"/>
         <source>Contacts access is off. Enable it in System Settings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontaktåtkomst är avstängd. Aktivera den i Systeminställningar.</translation>
     </message>
     <message>
         <location filename="src/SystemContacts_mac.mm" line="38"/>
         <location filename="src/SystemContacts_mac.mm" line="69"/>
         <source>Waiting for Contacts permission…</source>
-        <translation type="unfinished"></translation>
+        <translation>Väntar på Kontakter tillstånd…</translation>
     </message>
     <message>
         <location filename="src/SystemContacts_mac.mm" line="47"/>
         <location filename="src/SystemContacts_mac.mm" line="80"/>
         <source>Contacts access failed. Try again in System Settings.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontaktåtkomst misslyckades. Försök igen i Systeminställningar.</translation>
     </message>
     <message>
         <location filename="src/SystemContacts_mac.mm" line="61"/>
         <source>Enter at least two characters to search Contacts.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ange minst två tecken för att söka i Kontakter.</translation>
     </message>
     <message>
         <location filename="src/SystemContacts_mac.mm" line="94"/>
         <source>Searching Contacts…</source>
-        <translation type="unfinished"></translation>
+        <translation>Söker i kontakter…</translation>
     </message>
     <message>
         <location filename="src/SystemContacts_mac.mm" line="132"/>
         <source>Contacts search failed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontaktsökningen misslyckades.</translation>
     </message>
     <message>
         <location filename="src/SystemContacts_mac.mm" line="133"/>
         <source>No matching Contacts.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga matchande kontakter.</translation>
     </message>
 </context>
 </TS>

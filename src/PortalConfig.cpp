@@ -1,12 +1,23 @@
 #include "PortalConfig.hpp"
 #include "MeetingUrl.hpp"
 
+#include <QDir>
 #include <QSettings>
 #include <QLocale>
 #include <QUrl>
 #include <optional>
 
 namespace {
+const QStringList &languageCodes() {
+    static const QStringList codes = [] {
+        QStringList result{QStringLiteral("en")};
+        const auto files = QDir(QStringLiteral(":/i18n")).entryList({QStringLiteral("Viamiora_*.qm")}, QDir::Files);
+        for (const auto &file : files) result.append(file.section('_', 1).section('.', 0, 0));
+        return result;
+    }();
+    return codes;
+}
+
 QSettings openSettings(const QString &file) {
     if (file.isEmpty())
         return QSettings(QSettings::IniFormat, QSettings::UserScope,
@@ -34,9 +45,7 @@ PortalConfig::PortalConfig(QString settingsFile, QObject *parent)
     QSettings settings = openSettings(m_settingsFile);
     m_lastUsernames = settings.value(QStringLiteral("lastUsernames")).toMap();
     const auto savedLanguage = settings.value(QStringLiteral("language")).toString();
-    if (savedLanguage == QStringLiteral("en") || savedLanguage == QStringLiteral("de") ||
-        savedLanguage == QStringLiteral("sv"))
-        m_language = savedLanguage;
+    if (languageCodes().contains(savedLanguage)) m_language = savedLanguage;
     const auto savedAppearance = settings.value(QStringLiteral("appearance")).toString();
     if (savedAppearance == QStringLiteral("light") || savedAppearance == QStringLiteral("dark"))
         m_appearance = savedAppearance;
@@ -67,6 +76,15 @@ QString PortalConfig::lastUsername() const { return m_lastUsernames.value(m_port
 QString PortalConfig::lastUsernameFor(const QString &origin) const { return m_lastUsernames.value(origin).toString(); }
 QVariantList PortalConfig::roomLinks() const { return m_roomLinks; }
 QString PortalConfig::error() const { return m_error; }
+QVariantList PortalConfig::languages() const {
+    QVariantList result;
+    for (const auto &code : languageCodes()) {
+        const auto name = code == QStringLiteral("pcm") ? QStringLiteral("Naijá") : QLocale(code).nativeLanguageName();
+        result.append(QVariantMap{{QStringLiteral("code"), code}, {QStringLiteral("name"), name.isEmpty() ? code : name}});
+    }
+    return result;
+}
+
 QString PortalConfig::language() const { return m_language; }
 QString PortalConfig::appearance() const { return m_appearance; }
 bool PortalConfig::setAppearance(const QString &appearance) {
@@ -82,8 +100,7 @@ bool PortalConfig::setAppearance(const QString &appearance) {
     return true;
 }
 bool PortalConfig::setLanguage(const QString &language) {
-    if (language != QString() && language != QStringLiteral("en") &&
-        language != QStringLiteral("de") && language != QStringLiteral("sv")) return false;
+    if (!language.isEmpty() && !languageCodes().contains(language)) return false;
     if (m_language == language) return true;
     QSettings settings = openSettings(m_settingsFile);
     settings.setValue(QStringLiteral("language"), language);

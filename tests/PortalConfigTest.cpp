@@ -2,6 +2,7 @@
 
 #include <QTemporaryDir>
 #include <QSettings>
+#include <QTranslator>
 #include <QtTest>
 
 class PortalConfigTest final : public QObject {
@@ -29,6 +30,24 @@ private slots:
         QVERIFY(loaded.setLanguage({}));
         PortalConfig systemDefault(file);
         QCOMPARE(systemDefault.language(), QString());
+    }
+
+    void everyShippedLanguageCanBeSelectedAndRestored() {
+        QTemporaryDir directory;
+        const auto file = directory.filePath(QStringLiteral("settings.ini"));
+        PortalConfig config(file);
+        const auto choices = config.languages();
+        QVERIFY(choices.size() >= 21);
+        for (const auto &choice : choices) {
+            const QString code = choice.toMap().value(QStringLiteral("code")).toString();
+            QVERIFY(!code.isEmpty());
+            QVERIFY(config.setLanguage(code));
+            QCOMPARE(PortalConfig(file).language(), code);
+            if (code == QStringLiteral("en")) continue;
+            QTranslator catalog;
+            QVERIFY2(catalog.load(":/i18n/Viamiora_" + code + ".qm"), qPrintable(code));
+            QVERIFY2(!catalog.translate("Main", "Language").isEmpty(), qPrintable(code));
+        }
     }
 
     void savesTenantAddress() {

@@ -37,8 +37,10 @@ int main(int argc, char *argv[]) {
         app.removeTranslator(&translator);
         const QLocale locale(selectedLanguage.isEmpty() ? QLocale::system() : QLocale(selectedLanguage));
         QLocale::setDefault(locale);
-        if (translator.load(locale, QStringLiteral("Viamiora"), QStringLiteral("_"),
-                            QStringLiteral(":/i18n"))) app.installTranslator(&translator);
+        const bool loaded = selectedLanguage.isEmpty()
+            ? translator.load(locale, QStringLiteral("Viamiora"), QStringLiteral("_"), QStringLiteral(":/i18n"))
+            : translator.load(QStringLiteral(":/i18n/Viamiora_%1.qm").arg(selectedLanguage));
+        if (loaded) app.installTranslator(&translator);
     };
     useLanguage();
     BrandingService branding(portal);
