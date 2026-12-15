@@ -401,10 +401,9 @@ private slots:
             keyPath, logPath, start.toString(Qt::ISODateWithMs), end.toString(Qt::ISODateWithMs),
             QStringLiteral(VIAMIORA_VERSION)});
         QVERIFY(server.waitForStarted(3000));
-        QElapsedTimer startup;
-        startup.start();
-        while (!server.canReadLine() && server.state() != QProcess::NotRunning && startup.elapsed() < 7000) {
-            QTest::qWait(50);
+        // Python can write the port and its newline separately on a cold runner.
+        while (!server.canReadLine() && server.state() != QProcess::NotRunning) {
+            if (!server.waitForReadyRead()) break;
         }
         QVERIFY2(server.canReadLine(), qPrintable(QStringLiteral("Local HTTPS fixture did not announce a port: %1 (%2)")
             .arg(QString::fromUtf8(server.readAllStandardError()).trimmed(), server.errorString())));
