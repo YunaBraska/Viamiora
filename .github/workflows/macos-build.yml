@@ -40,11 +40,11 @@ permissions:
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@43788340adeaa79b43bd90a9f0bbb6e687ec7f91
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
     with:
       ref: ${{ inputs.ref }}
       version: ${{ inputs.version }}
-      runners: ${{ inputs.universal && '["macos-15"]' || '["macos-15", "macos-15-intel"]' }}
+      runners: ${{ inputs.universal && '["macos-latest"]' || '["macos-latest", "macos-15-intel"]' }}
       prepare_command: |
         set -eu
         # Both macOS runners already provide CMake and Ninja. Do not upgrade them through Homebrew.
