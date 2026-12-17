@@ -1,6 +1,7 @@
 #include "PortalSession.hpp"
 #include "PortalConfig.hpp"
 #include "PortalRequest.hpp"
+#include "PortalForm.hpp"
 #include "MeetingInvitation.hpp"
 #include "MeetingBooking.hpp"
 
@@ -14,15 +15,71 @@
 #include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QTemporaryFile>
-#include <QTextDocument>
 #include <QUrlQuery>
+
+namespace {
+struct InviteList {
+    QVariantList participants;
+    QVariantList moderators;
+    QHash<QString, bool> roles;
+    bool reliable = false;
+};
+
+InviteList parseInvites(const QJsonValue &inviteValue) {
+    QJsonArray rawInvites = inviteValue.toArray();
+    InviteList list;
+    QSet<int> ids;
+    list.reliable = inviteValue.isArray();
+    if (inviteValue.isString()) {
+        const auto inviteDocument = QJsonDocument::fromJson(inviteValue.toString().toUtf8());
+        list.reliable = inviteDocument.isArray();
+        if (list.reliable) rawInvites = inviteDocument.array();
+    }
+    for (const bool moderatorRole : {true, false}) {
+        for (const auto &entry : rawInvites) {
+            const auto invite = entry.toObject();
+            if (!invite.value(QStringLiteral("is_moderator")).isBool()) {
+                list.reliable = false;
+                continue;
+            }
+            if (invite.value(QStringLiteral("is_moderator")).toBool() != moderatorRole) continue;
+            const auto email = invite.value(QStringLiteral("email")).toString().trimmed();
+            const auto key = email.toCaseFolded();
+            if (!MeetingInvitation::validAddress(email)) {
+                list.reliable = false;
+                continue;
+            }
+            const auto id = invite.value(QStringLiteral("id")).toInt();
+            if (list.roles.contains(key) || (id > 0 && ids.contains(id))) {
+                list.reliable = false;
+                continue;
+            }
+            if (id > 0) ids.insert(id);
+            list.roles.insert(key, moderatorRole);
+            (moderatorRole ? list.moderators : list.participants).append(
+                QVariantMap{{QStringLiteral("email"), email},
+                            {QStringLiteral("id"), id}});
+        }
+    }
+    return list;
+}
+}
+
+QVariantMap PortalSession::listedMeeting(int id) const {
+    for (const auto *list : {&m_meetings, &m_historicalMeetings}) {
+        for (const auto &item : *list) {
+            const auto meeting = item.toMap();
+            if (meeting.value(QStringLiteral("id")).toInt() == id) return meeting;
+        }
+    }
+    return {};
+}
 
 void PortalSession::fetchMeetingLinks(int id) {
     if (m_rescheduling && (!m_pendingReschedule || m_pendingReschedule->id != id)) return;
     if (m_invitationMeetingId != id && !m_inviting && !m_invitationStatus.isEmpty()) {
         m_invitationStatus.clear();
         m_invitationMeetingId = 0;
-        m_pendingRemovedInviteId = 0;
         emit changed();
     }
     if (m_detailMeetingId != id) {
@@ -35,14 +92,7 @@ void PortalSession::fetchMeetingLinks(int id) {
     }
     m_linkStatus.clear();
     cancelReply(m_detailReply);
-    bool listed = false;
-    for (const auto &item : m_meetings + m_historicalMeetings)
-        if (item.toMap().value(QStringLiteral("id")).toInt() == id && id > 0) {
-            listed = true;
-            break;
-        }
-    if (!m_signedIn || (!listed && id != m_createdMeetingId)) {
-        m_pendingRemovedInviteId = 0;
+    if (!m_signedIn || id <= 0 || (id != m_createdMeetingId && listedMeeting(id).isEmpty())) {
         m_meetingLinks.clear();
         m_detailMeetingId = 0;
         m_linksBusy = false;
@@ -50,30 +100,60 @@ void PortalSession::fetchMeetingLinks(int id) {
         emit linksChanged();
         return;
     }
+    m_detailMeetingId = id;
     m_linksBusy = true;
     emit linksChanged();
+    // The verification read also supplies the open detail view.
+    if (m_inviting && m_invitationMeetingId == id &&
+        (!m_invitationQueue.isEmpty() || !m_removingEmail.isEmpty())) return;
+    requestMeetingDetails(id, false);
+}
+
+void PortalSession::requestMeetingDetails(int id, bool verifyInvitations) {
     const auto generation = m_generation;
     QNetworkRequest request = portalRequest(QUrl(m_portalUrl + QStringLiteral("/api/v1/meeting/") +
                                 QString::number(id) + QStringLiteral("/")),
                                 "application/json", m_config.language());
     request.setTransferTimeout(15000);
-    m_detailReply = m_network.get(request);
-    auto *reply = m_detailReply.data();
-    connect(reply, &QNetworkReply::finished, this, [this, reply, generation, id] {
-        if (m_detailReply != reply) return;
-        m_detailReply = nullptr;
+    auto *reply = m_network.get(request);
+    (verifyInvitations ? m_invitationReply : m_detailReply) = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation, id, verifyInvitations] {
+        auto &pending = verifyInvitations ? m_invitationReply : m_detailReply;
+        if (pending != reply || generation != m_generation) return;
+        pending = nullptr;
         const auto body = reply->readAll();
-        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const auto error = reply->error();
+        const bool loaded = reply->error() == QNetworkReply::NoError &&
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 &&
+            body.size() <= 256 * 1024;
         reply->deleteLater();
-        if (generation != m_generation) return;
-        m_linksBusy = false;
-        const auto unconfirmedRemoval = [this, id] {
-            if (m_pendingRemovedInviteId <= 0 || m_invitationMeetingId != id) return;
-            m_pendingRemovedInviteId = 0;
-            m_invitationStatus = tr("Removal could not be confirmed. Check the meeting in the portal.");
+        const auto meeting = loaded ? meetingFromResponse(body, id) : QJsonObject{};
+        const auto invites = parseInvites(meeting.value(QStringLiteral("invites")));
+        if (verifyInvitations) {
+            bool submitted = false;
+            if (!m_removingEmail.isEmpty()) {
+                const bool removed = invites.reliable && !invites.roles.contains(m_removingEmail);
+                m_invitationStatus = removed ? tr("Invitation removed.")
+                    : tr("Removal could not be confirmed. Check the meeting in the portal.");
+                m_removingEmail.clear();
+            } else {
+                submitted = invites.reliable && !m_invitationQueue.isEmpty() && m_invitationFailures == 0;
+                for (const auto &batch : m_invitationQueue) {
+                    for (const auto &email : batch.emails) {
+                        const auto role = invites.roles.constFind(email.toCaseFolded());
+                        if (role == invites.roles.cend() || role.value() != batch.moderator)
+                            submitted = false;
+                    }
+                }
+                m_invitationQueue.clear();
+                m_invitationStatus = submitted ? tr("Invitations submitted.")
+                    : tr("Invitations could not be confirmed. Check the meeting in the portal.");
+            }
+            m_inviting = false;
             emit changed();
-        };
+            if (submitted) emit invitationsSubmitted(id);
+            if (generation != m_generation || m_detailMeetingId != id) return;
+        }
+        m_linksBusy = false;
         const auto unconfirmedReschedule = [this, id] {
             if (!m_pendingReschedule || m_pendingReschedule->id != id) return;
             m_pendingReschedule.reset();
@@ -81,128 +161,22 @@ void PortalSession::fetchMeetingLinks(int id) {
             m_rescheduleStatus = tr("Time change was not confirmed. Check the portal.");
             emit changed();
         };
-        if (error != QNetworkReply::NoError || status != 200 || body.size() > 256 * 1024) {
-            unconfirmedRemoval();
+        if (meeting.isEmpty()) {
             unconfirmedReschedule();
             m_meetingLinks.clear();
             m_detailMeetingId = 0;
-            m_linkStatus = tr("Meeting links could not be loaded. Open the meeting in your browser.");
+            m_linkStatus = loaded ? tr("The portal returned an unsupported meeting detail.")
+                : tr("Meeting links could not be loaded. Open the meeting in your browser.");
             emit linksChanged();
             return;
         }
-        const auto document = QJsonDocument::fromJson(body);
-        const auto meeting = document.object().value(QStringLiteral("meeting")).toObject();
-        if (!document.isObject() || meeting.value(QStringLiteral("id")).toInt() != id) {
-            unconfirmedRemoval();
-            unconfirmedReschedule();
-            m_meetingLinks.clear();
-            m_detailMeetingId = 0;
-            m_linkStatus = tr("The portal returned an unsupported meeting detail.");
-            emit linksChanged();
-            return;
-        }
-        rememberMeetingIdentity(id, meeting);
-        const auto safeLink = [](const QString &address) -> QString {
-            const QUrl url(address);
-            return url.isValid() && url.scheme() == QStringLiteral("https") &&
-                   !url.host().isEmpty() && url.userInfo().isEmpty() && address.size() <= 2048
-                ? url.toString(QUrl::FullyEncoded) : QString();
-        };
-        auto participant = safeLink(meeting.value(QStringLiteral("full_url")).toString());
-        const auto moderator = safeLink(meeting.value(QStringLiteral("moderator_url")).toString());
-        const auto numericPin = [](const QJsonValue &value) {
-            const auto pin = value.isString() ? value.toString() : value.isDouble()
-                ? QString::number(static_cast<qint64>(value.toDouble())) : QString();
-            static const QRegularExpression digits(QStringLiteral(R"(^[0-9]{4,12}$)"));
-            return digits.match(pin).hasMatch() ? pin : QString();
-        };
-        const auto pinFromLink = [](const QString &address) {
-            const QUrl url(address);
-            auto pin = QUrlQuery(url).queryItemValue(QStringLiteral("pin"));
-            const auto fragment = url.fragment(QUrl::FullyDecoded);
-            const auto marker = fragment.indexOf(QLatin1Char('?'));
-            if (pin.isEmpty() && marker >= 0)
-                pin = QUrlQuery(fragment.mid(marker + 1)).queryItemValue(QStringLiteral("pin"));
-            static const QRegularExpression digits(QStringLiteral(R"(^[0-9]{4,12}$)"));
-            return digits.match(pin).hasMatch() ? pin : QString();
-        };
+        const auto access = rememberMeetingIdentity(id, meeting);
         const auto detailPath = meeting.value(QStringLiteral("url")).toString();
-        const auto participantPin = pinFromLink(participant);
-        const auto moderatorPin = pinFromLink(moderator);
-        const auto portalParticipantPin = numericPin(meeting.value(QStringLiteral("pin")));
-        const auto portalModeratorPin = numericPin(meeting.value(QStringLiteral("lobby_pin")));
-        const QUrl portalOrigin(m_portalUrl);
-        const QUrl participantUrl(participant);
-        const QUrl moderatorUrl(moderator);
-        if (participantUrl.host() == portalOrigin.host() &&
-            participantUrl.port(443) == portalOrigin.port(443) &&
-            participantUrl.path() == QStringLiteral("/meeting/%1/").arg(id) &&
-            participantUrl.query().isEmpty() && participantUrl.fragment().isEmpty() &&
-            moderatorUrl.path().startsWith(QStringLiteral("/webapp/")) &&
-            !portalParticipantPin.isEmpty() && !portalModeratorPin.isEmpty() &&
-            portalParticipantPin != portalModeratorPin &&
-            QUrlQuery(moderatorUrl).queryItemValue(QStringLiteral("pin")).isEmpty() &&
-            moderatorPin == portalModeratorPin) {
-            auto fragment = moderatorUrl.fragment(QUrl::FullyEncoded);
-            static const QRegularExpression pinItem(
-                QStringLiteral(R"((?:[?&])pin=([0-9]{4,12})(?=&|$))"));
-            const auto match = pinItem.match(fragment);
-            if (match.hasMatch() && match.captured(1) == portalModeratorPin) {
-                fragment.replace(match.capturedStart(1), match.capturedLength(1), portalParticipantPin);
-                QUrl guestUrl = moderatorUrl;
-                guestUrl.setFragment(fragment, QUrl::StrictMode);
-                const auto candidate = safeLink(guestUrl.toString(QUrl::FullyEncoded));
-                if (pinFromLink(candidate) == portalParticipantPin) participant = candidate;
-            }
-        }
         const auto roomName = meeting.value(QStringLiteral("room_name")).toString().trimmed().left(120);
         const auto sipCandidate = meeting.value(QStringLiteral("sip")).toString().trimmed();
         static const QRegularExpression sipAddress(QStringLiteral(R"(^sip:[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+$)"));
         const auto sip = sipCandidate.size() <= 200 && sipAddress.match(sipCandidate).hasMatch()
             ? sipCandidate : QString();
-        const auto inviteValue = meeting.value(QStringLiteral("invites"));
-        QJsonArray rawInvites = inviteValue.toArray();
-        bool inviteListReliable = inviteValue.isArray();
-        if (inviteValue.isString()) {
-            const auto inviteDocument = QJsonDocument::fromJson(inviteValue.toString().toUtf8());
-            inviteListReliable = inviteDocument.isArray();
-            if (inviteListReliable) rawInvites = inviteDocument.array();
-        }
-        QVariantList participants;
-        QVariantList moderators;
-        QSet<QString> seenInvites;
-        static const QRegularExpression emailAddress(QStringLiteral(R"(^[^\s@]+@[^\s@]+\.[^\s@]+$)"));
-        for (const bool moderatorRole : {true, false}) {
-            for (const auto &entry : rawInvites) {
-                const auto invite = entry.toObject();
-                if (!entry.isObject() || !invite.value(QStringLiteral("is_moderator")).isBool())
-                    inviteListReliable = false;
-                if (invite.value(QStringLiteral("is_moderator")).toBool() != moderatorRole) continue;
-                const auto email = invite.value(QStringLiteral("email")).toString().trimmed();
-                const auto key = email.toCaseFolded();
-                if (email.size() > 254 || !emailAddress.match(email).hasMatch()) {
-                    inviteListReliable = false;
-                    continue;
-                }
-                if (seenInvites.contains(key))
-                    continue;
-                seenInvites.insert(key);
-                (moderatorRole ? moderators : participants).append(
-                    QVariantMap{{QStringLiteral("email"), email},
-                                {QStringLiteral("id"), invite.value(QStringLiteral("id")).toInt()}});
-            }
-        }
-        if (m_pendingRemovedInviteId > 0 && m_invitationMeetingId == id) {
-            bool stillInvited = false;
-            for (const auto &entry : rawInvites)
-                if (entry.toObject().value(QStringLiteral("id")).toInt() == m_pendingRemovedInviteId)
-                    stillInvited = true;
-            m_invitationStatus = inviteListReliable && !stillInvited
-                ? tr("Invitation removed.")
-                : tr("Removal could not be confirmed. Check the meeting in the portal.");
-            m_pendingRemovedInviteId = 0;
-            emit changed();
-        }
         const auto start = QDateTime::fromString(meeting.value(QStringLiteral("ts_start")).toString(), Qt::ISODate);
         const auto end = QDateTime::fromString(meeting.value(QStringLiteral("ts_stop")).toString(), Qt::ISODate);
         const bool timeValid = start.isValid() && end.isValid() && end > start;
@@ -212,23 +186,21 @@ void PortalSession::fetchMeetingLinks(int id) {
              meeting.value(QStringLiteral("recurring")).isUndefined()) && timeValid &&
             start.toMSecsSinceEpoch() > QDateTime::currentMSecsSinceEpoch();
         m_meetingLinks = QVariantMap{{QStringLiteral("id"), id},
-                                     {QStringLiteral("participantUrl"), participant},
+                                     {QStringLiteral("participantUrl"), access.participant},
                                      {QStringLiteral("title"), meeting.value(QStringLiteral("title")).toString()},
                                      {QStringLiteral("startMs"), timeValid ? start.toMSecsSinceEpoch() : 0},
                                      {QStringLiteral("endMs"), timeValid ? end.toMSecsSinceEpoch() : 0},
                                      {QStringLiteral("canReschedule"), canReschedule},
                                      {QStringLiteral("description"), meeting.value(QStringLiteral("description")).isString()
                                          ? meeting.value(QStringLiteral("description")).toString().left(65536) : QString()},
-                                     {QStringLiteral("moderatorUrl"), moderator},
-                                     {QStringLiteral("participantPin"), portalParticipantPin.isEmpty()
-                                         ? participantPin : portalParticipantPin},
-                                     {QStringLiteral("moderatorPin"), portalModeratorPin.isEmpty()
-                                         ? moderatorPin : portalModeratorPin},
+                                     {QStringLiteral("moderatorUrl"), access.moderator},
+                                     {QStringLiteral("participantPin"), access.participantPin},
+                                     {QStringLiteral("moderatorPin"), access.moderatorPin},
                                      {QStringLiteral("roomName"), roomName},
                                      {QStringLiteral("sip"), sip},
-                                     {QStringLiteral("participants"), participants},
-                                     {QStringLiteral("moderators"), moderators},
-                                     {QStringLiteral("canChange"), !meeting.value(QStringLiteral("title")).toString().trimmed().isEmpty() && inviteListReliable &&
+                                     {QStringLiteral("participants"), invites.participants},
+                                     {QStringLiteral("moderators"), invites.moderators},
+                                     {QStringLiteral("canChange"), !meeting.value(QStringLiteral("title")).toString().trimmed().isEmpty() && invites.reliable &&
                                          meeting.value(QStringLiteral("can_change")).toBool()},
                                      {QStringLiteral("detailsUrl"), detailPath == QStringLiteral("/meeting/%1/").arg(id)
                                          ? m_portalUrl + detailPath : QString()}};
@@ -247,7 +219,7 @@ void PortalSession::fetchMeetingLinks(int id) {
                 refreshMeetings();
             }
         }
-        if (participant.isEmpty() && moderator.isEmpty())
+        if (access.participant.isEmpty() && access.moderator.isEmpty())
             m_linkStatus = tr("This meeting has no shareable links in the portal response.");
         emit linksChanged();
     });
@@ -342,16 +314,16 @@ bool PortalSession::rescheduleMeeting(int meetingId, qint64 startMs, qint64 endM
             }
             const auto start = QDateTime::fromMSecsSinceEpoch(startMs);
             const auto end = QDateTime::fromMSecsSinceEpoch(endMs);
-            QUrlQuery fields;
-            fields.addQueryItem(QStringLiteral("csrfmiddlewaretoken"), form->csrf);
-            fields.addQueryItem(QStringLiteral("recurring"), form->recurring);
-            fields.addQueryItem(QStringLiteral("title"), title);
-            fields.addQueryItem(QStringLiteral("date"), start.toString(QStringLiteral("yyyy-MM-dd")));
-            fields.addQueryItem(QStringLiteral("date_start"), start.toString(QStringLiteral("yyyy-MM-dd")));
-            fields.addQueryItem(QStringLiteral("date"), start.toString(QStringLiteral("HH:mm")));
-            fields.addQueryItem(QStringLiteral("time_start"), start.toString(QStringLiteral("HH:mm")));
-            fields.addQueryItem(QStringLiteral("date"), end.toString(QStringLiteral("HH:mm")));
-            fields.addQueryItem(QStringLiteral("time_stop"), end.toString(QStringLiteral("HH:mm")));
+            PortalForm fields;
+            fields.add("csrfmiddlewaretoken", form->csrf);
+            fields.add("recurring", form->recurring);
+            fields.add("title", title);
+            fields.add("date", start.toString(QStringLiteral("yyyy-MM-dd")));
+            fields.add("date_start", start.toString(QStringLiteral("yyyy-MM-dd")));
+            fields.add("date", start.toString(QStringLiteral("HH:mm")));
+            fields.add("time_start", start.toString(QStringLiteral("HH:mm")));
+            fields.add("date", end.toString(QStringLiteral("HH:mm")));
+            fields.add("time_stop", end.toString(QStringLiteral("HH:mm")));
             QNetworkRequest request = portalRequest(action, "text/html", m_config.language());
             request.setHeader(QNetworkRequest::ContentTypeHeader,
                               QStringLiteral("application/x-www-form-urlencoded"));
@@ -361,7 +333,7 @@ bool PortalSession::rescheduleMeeting(int meetingId, qint64 startMs, qint64 endM
             request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                                  QNetworkRequest::SameOriginRedirectPolicy);
             request.setTransferTimeout(15000);
-            m_rescheduleReply = m_network.post(request, fields.query(QUrl::FullyEncoded).toUtf8());
+            m_rescheduleReply = m_network.post(request, fields.body);
             auto *reply = m_rescheduleReply.data();
             connect(reply, &QNetworkReply::finished, this,
                     [this, reply, generation, meetingId, startMs, endMs, detailPath, origin, reject] {
@@ -371,7 +343,7 @@ bool PortalSession::rescheduleMeeting(int meetingId, qint64 startMs, qint64 endM
                 const auto finalUrl = reply->url();
                 reply->deleteLater();
                 if (generation != m_generation) return;
-                if (status == 400 || status == 401 || status == 403 || status == 404 || status == 405 ||
+                if (isRateLimited(status) || status == 400 || status == 401 || status == 403 || status == 404 || status == 405 ||
                     finalUrl.scheme() != origin.scheme() || finalUrl.host() != origin.host() ||
                     finalUrl.port(443) != origin.port(443) ||
                     (finalUrl.path() != detailPath && finalUrl.path() !=
@@ -419,15 +391,12 @@ bool PortalSession::removeInvitation(int meetingId, int inviteId) {
         formReply->deleteLater();
         if (generation != m_generation) return;
         std::optional<MeetingInvitation::RemovalForm> form;
-        if (html.size() <= 64 * 1024) form = MeetingInvitation::removalForm(html);
+        if (html.size() <= 64 * 1024) form = MeetingInvitation::removalForm(html, email);
         const auto actionUrl = form ? finalUrl.resolved(QUrl(form->action)) : QUrl();
         const QUrl origin(m_portalUrl);
         const QUrlQuery actionQuery(actionUrl);
-        QTextDocument visibleText;
-        if (html.size() <= 64 * 1024) visibleText.setHtml(QString::fromUtf8(html));
-        if (error != QNetworkReply::NoError || status != 200 || html.size() > 64 * 1024 ||
-            finalUrl.path() != removePath ||
-            !visibleText.toPlainText().contains(email, Qt::CaseInsensitive) || !form ||
+        if (error != QNetworkReply::NoError || status != 200 ||
+            finalUrl.path() != removePath || !form ||
             actionUrl.scheme() != origin.scheme() || actionUrl.host() != origin.host() ||
             actionUrl.port(443) != origin.port(443) || actionUrl.path() != removePath ||
             actionQuery.queryItemValue(QStringLiteral("popup")) != QStringLiteral("1")) {
@@ -436,19 +405,19 @@ bool PortalSession::removeInvitation(int meetingId, int inviteId) {
             emit changed();
             return;
         }
-        QUrlQuery fields;
-        fields.addQueryItem(QStringLiteral("csrfmiddlewaretoken"), form->csrf);
-        fields.addQueryItem(QStringLiteral("confirm"), form->confirm);
+        PortalForm fields;
+        fields.add("csrfmiddlewaretoken", form->csrf);
+        fields.add("confirm", form->confirm);
         QNetworkRequest request = portalRequest(actionUrl, "text/html", m_config.language());
         request.setHeader(QNetworkRequest::ContentTypeHeader,
                           QStringLiteral("application/x-www-form-urlencoded"));
         request.setRawHeader("X-CSRFToken", form->csrf.toUtf8());
         request.setRawHeader("Origin", origin.toEncoded());
         request.setRawHeader("Referer", formUrl.toEncoded());
-        m_invitationReply = m_network.post(request, fields.query(QUrl::FullyEncoded).toUtf8());
+        m_invitationReply = m_network.post(request, fields.body);
         auto *reply = m_invitationReply.data();
         connect(reply, &QNetworkReply::finished, this,
-                [this, reply, generation, meetingId, inviteId, detailPath] {
+                [this, reply, generation, meetingId, inviteId, email, detailPath] {
             if (m_invitationReply != reply) return;
             m_invitationReply = nullptr;
             const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -457,20 +426,21 @@ bool PortalSession::removeInvitation(int meetingId, int inviteId) {
             const QUrl origin(m_portalUrl);
             reply->deleteLater();
             if (generation != m_generation) return;
-            m_inviting = false;
             if (error != QNetworkReply::NoError || status < 200 || status >= 400 ||
                 finalUrl.scheme() != origin.scheme() || finalUrl.host() != origin.host() ||
                 finalUrl.port(443) != origin.port(443) ||
                 (finalUrl.path() != detailPath &&
                  finalUrl.path() != QStringLiteral("/meeting/%1/invite/%2/remove/").arg(meetingId).arg(inviteId))) {
+                m_inviting = false;
                 m_invitationStatus = tr("Invitation could not be removed. Open the meeting in the portal.");
                 emit changed();
                 return;
             }
-            m_pendingRemovedInviteId = inviteId;
+            m_removingEmail = email.toCaseFolded();
             m_invitationStatus = tr("Checking invitation…");
             emit changed();
-            fetchMeetingLinks(meetingId);
+            if (meetingId == m_detailMeetingId) cancelReply(m_detailReply);
+            requestMeetingDetails(meetingId, true);
         });
     });
     return true;
@@ -478,12 +448,7 @@ bool PortalSession::removeInvitation(int meetingId, int inviteId) {
 
 QUrl PortalSession::calendarInvite(int id) {
     if (!m_signedIn || id <= 0) return {};
-    QVariantMap meeting;
-    for (const auto &entry : m_meetings)
-        if (entry.toMap().value(QStringLiteral("id")).toInt() == id) {
-            meeting = entry.toMap();
-            break;
-        }
+    const auto meeting = listedMeeting(id);
     const auto title = meeting.value(QStringLiteral("title")).toString();
     const auto start = QDateTime::fromString(meeting.value(QStringLiteral("start")).toString(), Qt::ISODate);
     const auto end = QDateTime::fromString(meeting.value(QStringLiteral("end")).toString(), Qt::ISODate);
@@ -516,7 +481,6 @@ QUrl PortalSession::calendarInvite(int id) {
 void PortalSession::cancelMeetingLinks() {
     if (m_rescheduling) return;
     cancelReply(m_detailReply);
-    m_pendingRemovedInviteId = 0;
     m_linksBusy = false;
     m_meetingLinks.clear();
     m_detailMeetingId = 0;

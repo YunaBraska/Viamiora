@@ -60,7 +60,7 @@ private slots:
         const auto replacement = QStringLiteral("Schl\u00fcssel-\U0001f512-n\u00e4sta");
         QVERIFY2(CredentialStore::save(host, {first, replacement}, &error), qPrintable(error));
         QCOMPARE(CredentialStore::accounts(host), QStringList{first});
-        const auto updated = CredentialStore::load(host, first, &error);
+        const auto updated = CredentialStore::load(host, first, &error, CredentialStore::Access::UserSignIn);
         QVERIFY2(updated.has_value(), qPrintable(error));
         QVERIFY(updated->password == replacement);
         QVERIFY2(CredentialStore::remove(host, first, &error), qPrintable(error));

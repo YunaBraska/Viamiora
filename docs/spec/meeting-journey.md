@@ -7,8 +7,9 @@ Viamiora is currently a local macOS app for HTTPS Mividas meeting portals. The p
 | Decision | Current behavior |
 | --- | --- |
 | Portal address | The user enters an HTTPS URL. Viamiora never guesses a host from an email address and sends credentials to it. |
-| Authentication | The portal's CSRF-protected sign-in form starts an app-owned session. Its public API does not provide a browser-session login endpoint. Other login flows have a system-browser fallback. |
-| Saved accounts | Each portal URL and username pair has a separate macOS Keychain item. Saved-password access runs off the UI thread without opening a Keychain prompt. Cookies stay in memory and are shared with the embedded meeting view only for the signed-in origin. |
+| Authentication | The portal's CSRF-protected sign-in form starts an app-owned session. Other login flows have a system-browser fallback. |
+| Saved accounts | Each portal and username pair has its own Keychain item. Startup and background refresh stay silent. If autofill cannot read the password, choose **Sign in with Keychain** to let macOS request access. Switching accounts can also request access. Cancel to enter the password manually. |
+| Session | Sign-in waits up to five seconds for pending autofill. A system prompt has its own lifetime. Cookies stay in memory and are shared with the embedded meeting view only for the signed-in origin. |
 | TLS | Qt keeps certificate and hostname verification enabled. On macOS, the app adds the system CA bundle to Qt's trust configuration. An untrusted certificate blocks sign-in. |
 
 ## Screens
@@ -25,7 +26,9 @@ Contacts suggestions come from macOS Contacts after permission or from at most 5
 
 ## Meeting data
 
-- Portal lists and details come from `GET /api/v1/meeting/upcoming/`, dated `GET /api/v1/meeting/`, and `GET /api/v1/meeting/{id}/`. PINs are kept as strings to preserve leading zeroes. The app reads details when opened instead of saving a second PIN copy.
+- Portal lists and details come from `GET /api/v1/meeting/upcoming/`, dated `GET /api/v1/meeting/`, and `GET /api/v1/meeting/{id}/`. PINs stay strings to preserve leading zeroes. Explicit error responses and mismatched meeting IDs never supply links or permissions.
+- Calendar export uses the selected upcoming or past meeting. The file links to the portal and excludes join links and PINs.
+- Lists load up to five pages of 100 meetings. Viamiora keeps the original portal and date range, validates each offset and updates the overview once. An invalid or failed page keeps the previous results. A notice points to the portal when the page limit is reached.
 - EventKit events appear in the overview only when their URL, location, or notes contain a recognized meeting link. Other events still count as busy time. Calendar details are read-only. [EventKit participant status cannot send an RSVP](https://developer.apple.com/documentation/eventkit/ekparticipant/participantstatus), so Viamiora shows no fake Accept or Decline action.
 - Portal and Calendar records merge only when a link or room identity and time match. An ambiguous match stays as two records. The person symbol means the portal confirms edit rights. It does not prove who created the meeting.
 - Apple Calendar does not expose its visible-calendar selection through EventKit. The macOS build reads the undocumented `DisabledCalendars` preference to hide unchecked calendars in the overview. This still needs a live comparison against Apple Calendar's sidebar. Hidden events continue to block free-time suggestions.
@@ -41,11 +44,12 @@ User actions may request current data immediately. Unchanged lists keep their vi
 
 ## Booking and invitations
 
-The app discovers meeting types and submits the portal's same-origin booking form. A redirect confirms creation. When the result is ambiguous, Viamiora looks for one matching new meeting and asks the user to check the portal before retrying.
+Viamiora discovers meeting types once per session and submits the portal's booking form. A redirect to a known meeting never triggers invitations. Ambiguous bookings require exactly one new match in complete lists before and after submission. Otherwise, check the portal before retrying.
 
-- **Invitations:** Role-specific portal forms add people during or after booking. Addresses are deduplicated, with moderators taking priority. If JavaScript normally fills the email subject, Viamiora uses the meeting title and keeps the portal's message template. A redirect confirms submission, **not email delivery**. Failed submissions retain a portal fallback. Removal uses the portal form and verifies that the invite disappears from meeting details.
+- **Invitations:** The app sends one batch per role and gives moderators priority for duplicate addresses. It verifies addresses and roles against the saved meeting. Removal requires a unique invitation ID, the exact address on the confirmation form and its absence afterward. An unreadable list leaves the result unconfirmed. These checks cannot confirm inbox delivery.
+- **Rate limits:** A 429 or 503 stops the invitation sequence. The app delays passive meeting requests and honors `Retry-After`. It never automatically repeats a write.
 - **Rescheduling:** For a nonrecurring meeting, Viamiora checks for the portal's Reschedule action, submits its form for a time on the same day, then reloads details to verify the result. A disagreement between portal and device time falls back to the portal. One synthetic meeting was moved in the app and verified live.
-- **Links:** Guest-link derivation requires agreement between the portal's room identity and moderator PIN. Otherwise the app shows the portal link.
+- **Links:** The overview and details reject conflicting or duplicate PINs. A guest link can be derived from a moderator link only for the matching portal detail page, with distinct role PINs and an unambiguous conference and moderator PIN. Otherwise the portal remains available.
 
 The REST booking and update endpoints are deliberately unused for these operations. Live tests returned success but labeled these meetings “Via Outlook”, changing their portal behavior. [Mividas distinguishes portal and external booking sources](https://docs.mividas.com/?doc=documentation/mividas-meeting-portal/backend-admin/meetings). Viamiora did not contact Outlook. The local HTTPS fake covers the observed responses and changed forms; it is not an exact transcript of the live responses.
 

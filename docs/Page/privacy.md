@@ -12,7 +12,7 @@ description: How Viamiora handles portal, calendar and contact data on your Mac.
 
 <section class="section">
   <h2>Portal data and credentials</h2>
-  <p>Viamiora uses the Mividas portal address that you enter. Sign-in credentials are stored in your macOS Keychain when you choose to save them. Session cookies stay in memory for the active session.</p>
+  <p>Viamiora connects to the portal you enter. After a successful password sign-in, it tries to save your login in macOS Keychain for that portal. Choose <strong>Forget</strong> in Settings to remove a saved login. Session cookies stay in memory for the active session.</p>
   <p>Meeting titles, times, participants, joining links and portal booking forms are exchanged with your chosen portal so the app can show, create and manage meetings. Viamiora does not relay that data through a YunaBraska service.</p>
 </section>
 
@@ -26,5 +26,5 @@ description: How Viamiora handles portal, calendar and contact data on your Mac.
   <h2>Local data and support</h2>
   <p>Portal settings, appearance choices and manually entered participant addresses are stored locally on your Mac. System contacts are not copied into that local address cache. You can remove portal accounts and uninstall Viamiora at any time.</p>
   <p>For help, open an issue through <a href="{{ site.support }}">Viamiora support</a>. Do not include credentials, joining links or other private meeting information in a public issue.</p>
-  <p>Last updated: 19 November 2026.</p>
+  <p>Updated 17 December 2026.</p>
 </section>

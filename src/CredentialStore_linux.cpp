@@ -46,7 +46,8 @@ QStringList CredentialStore::accounts(const QString &origin) {
     return names;
 }
 
-std::optional<PortalCredential> CredentialStore::load(const QString &origin, const QString &username, QString *error) {
+std::optional<PortalCredential> CredentialStore::load(const QString &origin, const QString &username,
+                                                      QString *error, Access) {
     if (origin.isEmpty() || username.isEmpty()) return std::nullopt;
     const auto filter = attributes(origin, username);
     GError *failure = nullptr;

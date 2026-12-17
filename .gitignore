@@ -1,6 +1,9 @@
 /build/
 /build-*/
 /.env.local
+API_Docs/
+Mividas-API-Reference*.docx
+*.har
 *.user
 .DS_Store
 __pycache__/
