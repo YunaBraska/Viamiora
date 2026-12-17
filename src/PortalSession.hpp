@@ -5,12 +5,14 @@
 #include <QNetworkAccessManager>
 #include <QNetworkCookieJar>
 #include <QHash>
+#include <QJsonArray>
 #include <QPointer>
 #include <QSet>
 #include <QVariantList>
 #include <QTemporaryFile>
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 #include <optional>
 
 class PortalConfig;
@@ -84,7 +86,7 @@ public:
     [[nodiscard]] QString invitationStatus() const;
     Q_INVOKABLE void signIn(const QString &username, const QString &password);
     Q_INVOKABLE void requestSavedPassword(const QString &username);
-    Q_INVOKABLE QString newPin() const;
+    Q_INVOKABLE QString newPin(const QString &exclude = QString()) const;
     Q_INVOKABLE QVariantList browserCookies(const QString &address) const;
     Q_INVOKABLE void refreshMeetings();
     Q_INVOKABLE void loadMeetingWeek(const QString &firstDay, const QString &lastDay);
@@ -118,15 +120,32 @@ signals:
 private:
     static void cancelReply(QPointer<QNetworkReply> &pending);
     static bool containsLogin(const QVariantList &logins, const QString &origin, const QString &username);
-    void rememberMeetingIdentity(int id, const QJsonObject &meeting);
-    void beginSignIn(PortalCredential credential);
+    static QJsonObject meetingFromResponse(const QByteArray &body, int id);
+    QVariantMap listedMeeting(int id) const;
+    void requestMeetingDetails(int id, bool verifyInvitations);
+    struct MeetingAccess {
+        QString participant, moderator, participantPin, moderatorPin;
+        QVariantMap identity(const QJsonObject &meeting) const;
+    };
+    MeetingAccess meetingAccess(const QJsonObject &meeting) const;
+    MeetingAccess rememberMeetingIdentity(int id, const QJsonObject &meeting);
+    QVariantList parseMeetingList(const QJsonArray &results);
+    void readPassword(const QString &username, CredentialStore::Access access);
+    enum class LoginSource { Keychain, Typed };
+    void beginSignIn(PortalCredential credential, LoginSource source);
     void fetchMeetings();
+    using PageResult = std::function<void(QNetworkReply *, const QJsonObject &)>;
+    void requestMeetingPages(QUrl address, QPointer<QNetworkReply> &pending, PageResult finish,
+                             QJsonArray rows = {}, int page = 1);
+    static bool isRateLimited(int status) { return status == 429 || status == 503; }
+    void deferAfterLimit(QNetworkReply *reply);
+    bool stopInvitationsIfBlocked(int status);
     void scheduleAutomaticRefresh(bool success, const QByteArray &retryAfter = {});
     void discoverBookingTypes();
     void loadSavedAccounts();
     void sendInvitations(int id, const QString &title, const QStringList &invitees,
                          const QStringList &moderators);
-    void sendNextInvitation(const QString &title);
+    void sendNextInvitation(const QString &title, qsizetype index = 0);
     void fail(const QString &message);
     void resetSession();
 
@@ -178,6 +197,8 @@ private:
     qint64 m_meetingsUpdatedAtMs = 0;
     qint64 m_lastMeetingFetchAtMs = 0;
     qint64 m_automaticRefreshDueAtMs = 0;
+    qint64 m_portalRetryAtMs = 0;
+    bool m_meetingsComplete = false;
     int m_automaticRefreshFailures = 0;
     QString m_creationStatus;
     int m_createdMeetingId = 0;
@@ -190,15 +211,17 @@ private:
         QStringList moderators;
     };
     std::optional<PendingCreation> m_pendingCreation;
-    QList<QPair<QString, QStringList>> m_invitationQueue;
+    struct InvitationBatch { bool moderator; QStringList emails; };
+    QList<InvitationBatch> m_invitationQueue;
     QString m_invitationStatus;
     QString m_rescheduleStatus;
     int m_invitationMeetingId = 0;
-    int m_pendingRemovedInviteId = 0;
+    QString m_removingEmail;
     struct PendingReschedule { int id; qint64 startMs; qint64 endMs; };
     std::optional<PendingReschedule> m_pendingReschedule;
     int m_invitationFailures = 0;
-    std::optional<PortalCredential> m_pendingCredential;
+    struct PendingLogin { PortalCredential credential; LoginSource source; };
+    std::optional<PendingLogin> m_pendingLogin;
     quint64 m_generation = 0;
     bool m_busy = false;
     bool m_signedIn = false;

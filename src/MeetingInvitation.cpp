@@ -1,21 +1,25 @@
 #include "MeetingInvitation.hpp"
+#include "PortalForm.hpp"
 
 #include <QRegularExpression>
 #include <QSet>
 #include <QTextDocument>
-#include <QUrlQuery>
+
+bool MeetingInvitation::validAddress(const QString &email) {
+    static const QRegularExpression pattern(QStringLiteral(R"(^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$)"));
+    return email.size() <= 254 && pattern.match(email).hasMatch();
+}
 
 std::optional<MeetingInvitation::Recipients> MeetingInvitation::normalizeRecipients(
     const QStringList &invitees, const QStringList &moderators, const QString &creator) {
-    static const QRegularExpression emailPattern(QStringLiteral(R"(^[^\s@]+@[^\s@]+\.[^\s@]+$)"));
     Recipients result;
     QSet<QString> seen;
     QStringList moderatorCandidates = moderators;
     const auto ownAddress = creator.trimmed();
-    if (emailPattern.match(ownAddress).hasMatch()) moderatorCandidates.prepend(ownAddress);
+    if (validAddress(ownAddress)) moderatorCandidates.prepend(ownAddress);
     for (const auto &candidate : moderatorCandidates) {
         const auto email = candidate.trimmed();
-        if (!emailPattern.match(email).hasMatch()) return std::nullopt;
+        if (!validAddress(email)) return std::nullopt;
         const auto key = email.toCaseFolded();
         if (seen.contains(key)) continue;
         seen.insert(key);
@@ -23,7 +27,7 @@ std::optional<MeetingInvitation::Recipients> MeetingInvitation::normalizeRecipie
     }
     for (const auto &candidate : invitees) {
         const auto email = candidate.trimmed();
-        if (!emailPattern.match(email).hasMatch()) return std::nullopt;
+        if (!validAddress(email)) return std::nullopt;
         const auto key = email.toCaseFolded();
         if (seen.contains(key)) continue;
         seen.insert(key);
@@ -79,7 +83,8 @@ QString MeetingInvitation::bodyFromForm(const QByteArray &html) {
     return {};
 }
 
-std::optional<MeetingInvitation::RemovalForm> MeetingInvitation::removalForm(const QByteArray &html) {
+std::optional<MeetingInvitation::RemovalForm> MeetingInvitation::removalForm(const QByteArray &html,
+                                                                           const QString &email) {
     const auto source = QString::fromUtf8(html);
     static const QRegularExpression formTag(QStringLiteral(R"(<form\b[^>]*>)"),
                                             QRegularExpression::CaseInsensitiveOption);
@@ -100,7 +105,17 @@ std::optional<MeetingInvitation::RemovalForm> MeetingInvitation::removalForm(con
     RemovalForm result;
     result.action = actionAttribute.match(form.captured()).captured(2);
     result.action.replace(QStringLiteral("&amp;"), QStringLiteral("&"));
-    auto inputs = inputTag.globalMatch(source.mid(form.capturedEnd(), end - form.capturedEnd()));
+    const auto body = source.mid(form.capturedEnd(), end - form.capturedEnd());
+    QTextDocument text;
+    // QTextDocument joins inline button captions directly to the preceding address.
+    static const QRegularExpression buttons(QStringLiteral(R"(</?button\b[^>]*>)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    text.setHtml(QString(body).replace(buttons, QStringLiteral(" ")));
+    const auto recipient = QRegularExpression(
+        QStringLiteral(R"((?:^|[\s<(])%1(?=$|[\s>),;?]|\.(?:\s|$)))").arg(QRegularExpression::escape(email)),
+        QRegularExpression::CaseInsensitiveOption);
+    if (!recipient.match(text.toPlainText()).hasMatch()) return std::nullopt;
+    auto inputs = inputTag.globalMatch(body);
     while (inputs.hasNext()) {
         const auto tag = inputs.next().captured();
         const auto name = nameAttribute.match(tag).captured(2);
@@ -118,10 +133,10 @@ std::optional<MeetingInvitation::RemovalForm> MeetingInvitation::removalForm(con
 
 QByteArray MeetingInvitation::requestBody(const QByteArray &csrf, const QStringList &emails,
                                           const QString &subject, const QString &message) {
-    QUrlQuery form;
-    form.addQueryItem(QStringLiteral("csrfmiddlewaretoken"), QString::fromLatin1(csrf));
-    form.addQueryItem(QStringLiteral("emails"), emails.join(QLatin1Char(',')));
-    form.addQueryItem(QStringLiteral("message_title"), subject);
-    form.addQueryItem(QStringLiteral("message"), message);
-    return form.query(QUrl::FullyEncoded).toUtf8();
+    PortalForm form;
+    form.add("csrfmiddlewaretoken", QString::fromLatin1(csrf));
+    form.add("emails", emails.join(QLatin1Char(',')));
+    form.add("message_title", subject);
+    form.add("message", message);
+    return form.body;
 }

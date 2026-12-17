@@ -1,14 +1,15 @@
 #include "PortalSession.hpp"
 
 #include "PortalConfig.hpp"
+#include "PortalForm.hpp"
 #include "PortalRequest.hpp"
 
 #include <QNetworkCookie>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
-#include <QUrlQuery>
 #include <QRandomGenerator>
+#include <QTimer>
 #include <QtConcurrent>
 #include <QFutureWatcher>
 #include <algorithm>
@@ -36,6 +37,7 @@ PortalSession::PortalSession(PortalConfig &config, QObject *parent)
     m_network.setCookieJar(m_cookieJar);
     m_network.setRedirectPolicy(QNetworkRequest::SameOriginRedirectPolicy);
     m_network.setTransferTimeout(15000);
+    connect(&m_network, &QNetworkAccessManager::finished, this, &PortalSession::deferAfterLimit);
     loadSavedAccounts();
     connect(&m_config, &PortalConfig::changed, this, [this] {
         if (m_portalUrl == m_config.portalUrl()) return;
@@ -113,38 +115,45 @@ void PortalSession::signIn(const QString &username, const QString &password) {
         emit changed();
         return;
     }
-    if (username.trimmed().isEmpty()) {
+    const auto clean = username.trimmed();
+    if (clean.isEmpty()) {
         m_status = tr("Enter your username and password.");
         emit changed();
         return;
     }
-    if (password.isEmpty()) {
-        if (m_prefillOrigin == m_portalUrl && m_prefillUsername == username.trimmed()
-            && !m_prefillPassword.isEmpty()) {
-            beginSignIn({username.trimmed(), m_prefillPassword});
-            return;
-        }
-        if (m_loadingPrefillOrigin == m_portalUrl &&
-            m_loadingPrefillUsername == username.trimmed()) {
-            m_signInAfterPrefill = true;
-            m_busy = true;
-            m_status = tr("Preparing sign-in…");
-            emit changed();
-            return;
-        }
-        if (!savedAccounts().contains(username.trimmed())) {
-            m_status = tr("Enter your password.");
-            emit changed();
-            return;
-        }
-        requestSavedPassword(username);
-        m_signInAfterPrefill = true;
-        m_busy = true;
-        m_status = tr("Preparing sign-in…");
+    const bool prefilled = m_prefillOrigin == m_portalUrl && m_prefillUsername == clean &&
+                           !m_prefillPassword.isEmpty();
+    if (prefilled && (password.isEmpty() || password == m_prefillPassword)) {
+        beginSignIn({clean, m_prefillPassword}, LoginSource::Keychain);
+        return;
+    }
+    if (!password.isEmpty()) {
+        beginSignIn({clean, password}, LoginSource::Typed);
+        return;
+    }
+    if (!savedAccounts().contains(clean)) {
+        m_status = tr("Enter your password.");
         emit changed();
         return;
     }
-    beginSignIn({username.trimmed(), password});
+
+    m_busy = true;
+    m_signInAfterPrefill = true;
+    m_status = tr("Preparing sign-in…");
+    if (m_loadingPrefillOrigin == m_portalUrl && m_loadingPrefillUsername == clean) {
+        // Only bound the silent lookup. The user controls the native authorization dialog.
+        QTimer::singleShot(5000, this, [this, requestId = m_prefillRequestId] {
+            if (!m_signInAfterPrefill || requestId != m_prefillRequestId) return;
+            ++m_prefillRequestId;
+            m_loadingPrefillOrigin.clear();
+            m_loadingPrefillUsername.clear();
+            m_signInAfterPrefill = false;
+            fail(tr("Saved password unavailable. Enter it again."));
+        });
+    } else {
+        readPassword(clean, CredentialStore::Access::UserSignIn);
+    }
+    emit changed();
 }
 
 void PortalSession::requestSavedPassword(const QString &username) {
@@ -154,7 +163,7 @@ void PortalSession::requestSavedPassword(const QString &username) {
         clean == m_loadingPrefillUsername) return;
     if (!clean.isEmpty() && origin == m_prefillOrigin && clean == m_prefillUsername &&
         !m_prefillPassword.isEmpty()) return;
-    const auto requestId = ++m_prefillRequestId;
+    ++m_prefillRequestId;
     m_loadingPrefillUsername.clear();
     m_loadingPrefillOrigin.clear();
     if (m_signInAfterPrefill) {
@@ -168,35 +177,48 @@ void PortalSession::requestSavedPassword(const QString &username) {
     m_prefillOrigin.clear();
     emit prefillChanged();
     if (origin.isEmpty() || clean.isEmpty() || !savedAccounts().contains(clean)) return;
-    m_loadingPrefillUsername = clean;
+    readPassword(clean, CredentialStore::Access::Silent);
+}
+
+void PortalSession::readPassword(const QString &username, CredentialStore::Access access) {
+    const auto origin = m_portalUrl;
+    const auto requestId = ++m_prefillRequestId;
+    m_loadingPrefillUsername = username;
     m_loadingPrefillOrigin = origin;
-    auto *watcher = new QFutureWatcher<QString>(this);
-    connect(watcher, &QFutureWatcher<QString>::finished, this,
-            [this, watcher, requestId, origin, clean] {
-        if (requestId == m_prefillRequestId && origin == m_portalUrl) {
-            m_prefillPassword = watcher->result();
-            m_prefillUsername = clean;
-            m_prefillOrigin = origin;
-            m_loadingPrefillUsername.clear();
-            m_loadingPrefillOrigin.clear();
-            emit prefillChanged();
-            if (m_signInAfterPrefill) {
-                m_signInAfterPrefill = false;
-                if (m_prefillPassword.isEmpty())
-                    fail(tr("Saved password unavailable. Enter it again."));
-                else
-                    beginSignIn({clean, m_prefillPassword});
-            }
-        }
+    auto *watcher = new QFutureWatcher<std::optional<PortalCredential>>(this);
+    connect(watcher, &QFutureWatcher<std::optional<PortalCredential>>::finished, this,
+            [this, watcher, requestId, origin, username, access] {
         watcher->deleteLater();
+        if (requestId != m_prefillRequestId || origin != m_portalUrl) return;
+        const auto saved = watcher->result();
+        m_loadingPrefillUsername.clear();
+        m_loadingPrefillOrigin.clear();
+        if (m_signInAfterPrefill) {
+            if (!saved && access == CredentialStore::Access::Silent) {
+                readPassword(username, CredentialStore::Access::UserSignIn);
+                return;
+            }
+            m_signInAfterPrefill = false;
+            if (saved) beginSignIn(*saved, LoginSource::Keychain);
+            else fail(tr("Saved password unavailable. Enter it again."));
+            return;
+        }
+        m_prefillPassword = saved ? saved->password : QString();
+        m_prefillUsername = username;
+        m_prefillOrigin = origin;
+        emit prefillChanged();
     });
-    watcher->setFuture(QtConcurrent::run([origin, clean] {
-        const auto saved = CredentialStore::load(origin, clean, nullptr);
-        return saved ? saved->password : QString();
+    watcher->setFuture(QtConcurrent::run([origin, username, access] {
+        return CredentialStore::load(origin, username, nullptr, access);
     }));
 }
-QString PortalSession::newPin() const {
-    return QString::number(QRandomGenerator::system()->bounded(100000, 1000000));
+
+QString PortalSession::newPin(const QString &exclude) const {
+    QString pin;
+    do {
+        pin = QString::number(QRandomGenerator::system()->bounded(100000, 1000000));
+    } while (pin == exclude);
+    return pin;
 }
 QVariantList PortalSession::browserCookies(const QString &address) const {
     QVariantList result;
@@ -215,9 +237,9 @@ QVariantList PortalSession::browserCookies(const QString &address) const {
     return result;
 }
 
-void PortalSession::beginSignIn(PortalCredential credential) {
+void PortalSession::beginSignIn(PortalCredential credential, LoginSource source) {
     resetSession();
-    m_pendingCredential = std::move(credential);
+    m_pendingLogin = PendingLogin{std::move(credential), source};
     m_busy = true;
     m_status = tr("Signing in…");
     emit changed();
@@ -258,15 +280,15 @@ void PortalSession::beginSignIn(PortalCredential credential) {
             return;
         }
 
-        QUrlQuery form;
-        form.addQueryItem(QStringLiteral("csrfmiddlewaretoken"), csrf);
-        form.addQueryItem(QStringLiteral("username"), m_pendingCredential->username);
-        form.addQueryItem(QStringLiteral("password"), m_pendingCredential->password);
+        PortalForm form;
+        form.add("csrfmiddlewaretoken", csrf);
+        form.add("username", m_pendingLogin->credential.username);
+        form.add("password", m_pendingLogin->credential.password);
         QNetworkRequest post = portalRequest(loginUrl, "text/html,application/json", m_config.language());
         post.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
         post.setRawHeader("Referer", loginUrl.toEncoded());
         post.setRawHeader("Origin", QUrl(m_portalUrl).toEncoded());
-        m_reply = m_network.post(post, form.query(QUrl::FullyEncoded).toUtf8());
+        m_reply = m_network.post(post, form.body);
         connect(m_reply, &QNetworkReply::finished, this, [this, generation] {
             QNetworkReply *postReply = m_reply;
             if (!postReply || generation != m_generation) return;
@@ -331,25 +353,14 @@ void PortalSession::switchSavedLogin(const QString &origin, const QString &usern
         (m_signedIn && m_portalUrl == origin && m_username == clean) ||
         !m_config.setPortalUrl(origin)) return;
     m_busy = true;
+    m_signInAfterPrefill = true;
     m_status = tr("Switching account…");
+    readPassword(clean, CredentialStore::Access::UserSignIn);
     emit changed();
-    const auto generation = m_generation;
-    auto *watcher = new QFutureWatcher<std::optional<PortalCredential>>(this);
-    connect(watcher, &QFutureWatcher<std::optional<PortalCredential>>::finished, this,
-            [this, watcher, generation, origin] {
-        const auto saved = watcher->result();
-        watcher->deleteLater();
-        if (generation != m_generation || origin != m_portalUrl || !m_busy) return;
-        if (saved) beginSignIn(*saved);
-        else fail(tr("Saved password unavailable. Enter it again."));
-    });
-    watcher->setFuture(QtConcurrent::run([origin, clean] {
-        return CredentialStore::load(origin, clean, nullptr);
-    }));
 }
 
 void PortalSession::signOut() {
-    if (m_creatingMeeting || m_rescheduling) return;
+    if (m_creatingMeeting || m_inviting || m_rescheduling) return;
     if (!m_signedIn) {
         resetSession();
         m_status = tr("Signed out.");
@@ -380,7 +391,7 @@ void PortalSession::signOut() {
 
 void PortalSession::fail(const QString &message) {
     m_busy = false;
-    m_pendingCredential.reset();
+    m_pendingLogin.reset();
     if (m_pendingCreation) {
         m_creationStatus = tr("Booking could not be confirmed. Check the portal before trying again.");
         m_pendingCreation.reset();
@@ -426,14 +437,14 @@ void PortalSession::resetSession() {
     m_invitationStatus.clear();
     m_rescheduleStatus.clear();
     m_invitationMeetingId = 0;
-    m_pendingRemovedInviteId = 0;
+    m_removingEmail.clear();
     m_pendingReschedule.reset();
     m_invitationFailures = 0;
     m_inviting = false;
     m_rescheduling = false;
     m_calendarInvites.clear();
     m_cookieJar->clear();
-    m_pendingCredential.reset();
+    m_pendingLogin.reset();
     if (!m_meetings.isEmpty()) { m_meetings.clear(); emit meetingsChanged(); }
     m_bookingTypes.clear();
     m_meetingLinks.clear();
@@ -443,6 +454,8 @@ void PortalSession::resetSession() {
     m_meetingsUpdatedAtMs = 0;
     m_lastMeetingFetchAtMs = 0;
     m_automaticRefreshDueAtMs = 0;
+    m_portalRetryAtMs = 0;
+    m_meetingsComplete = false;
     m_automaticRefreshFailures = 0;
     m_creationStatus.clear();
     m_pendingCreation.reset();

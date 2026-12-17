@@ -13,12 +13,15 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslKey>
 #include <QSslServer>
 #include <QUrlQuery>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QUuid>
 #include <QtTest>
 
@@ -135,6 +138,41 @@ private slots:
         QVERIFY(session.status().contains(QStringLiteral("could not be loaded")));
     }
 
+    void stalledPasswordLookupReturnsToManualSignIn() {
+        QTemporaryDir directory;
+        PortalConfig config(directory.filePath("settings.ini"));
+        const auto origin = QStringLiteral("https://127.0.0.1:1");
+        const auto user = QUuid::createUuid().toString(QUuid::WithoutBraces) + "@example.invalid";
+        QVERIFY(config.setPortalUrl(origin));
+        RemoveCredential cleanup{origin, user};
+        QVERIFY(CredentialStore::save(origin, {user, "local-test"}, nullptr));
+        PortalSession session(config);
+        QTRY_VERIFY_WITH_TIMEOUT(session.savedAccounts().contains(user), 3000);
+
+        // Hold the real lookup in the work queue until the login deadline expires.
+        auto *pool = QThreadPool::globalInstance();
+        const auto previousLimit = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore gate;
+        const auto restore = qScopeGuard([&] {
+            gate.release();
+            pool->waitForDone();
+            pool->setMaxThreadCount(previousLimit);
+        });
+        pool->start([&gate] { gate.acquire(); });
+        session.requestSavedPassword(user);
+        session.signIn(user, {});
+        QVERIFY(session.busy());
+        QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 6500);
+        QVERIFY(session.status().contains("Saved password unavailable"));
+        gate.release();
+        QVERIFY(pool->waitForDone(3000));
+        QCoreApplication::processEvents();
+        QVERIFY(session.prefillPassword().isEmpty());
+        QVERIFY(!session.busy());
+        QVERIFY(!session.signedIn());
+    }
+
     void repeatedPrefillRequestsReadOneSavedPassword() {
         QTemporaryDir directory;
         PortalConfig config(directory.filePath(QStringLiteral("settings.ini")));
@@ -229,17 +267,17 @@ private slots:
             start.addSecs(3600).toMSecsSinceEpoch(), 3,
             QStringLiteral("123456"), QStringLiteral("6107"), QStringLiteral("654321"));
         const QUrlQuery query(QString::fromUtf8(body));
-        QCOMPARE(query.queryItemValue(QStringLiteral("title")), QStringLiteral("Example"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("meeting_type")), QStringLiteral("3"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("date_start")), QStringLiteral("2026-11-19"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("time_start")), QStringLiteral("17:00"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("time_stop")), QStringLiteral("18:00"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("pin")), QStringLiteral("123456"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("initial-pin")), QStringLiteral("6107"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("use_pin")), QStringLiteral("on"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("use_lobby_pin")), QStringLiteral("on"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("lobby_pin")), QStringLiteral("654321"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("source_meeting")), QString());
+        QCOMPARE(query.queryItemValue(QStringLiteral("title"), QUrl::FullyDecoded), QStringLiteral("Example"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("meeting_type"), QUrl::FullyDecoded), QStringLiteral("3"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("date_start"), QUrl::FullyDecoded), QStringLiteral("2026-11-19"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("time_start"), QUrl::FullyDecoded), QStringLiteral("17:00"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("time_stop"), QUrl::FullyDecoded), QStringLiteral("18:00"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("pin"), QUrl::FullyDecoded), QStringLiteral("123456"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("initial-pin"), QUrl::FullyDecoded), QStringLiteral("6107"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("use_pin"), QUrl::FullyDecoded), QStringLiteral("on"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("use_lobby_pin"), QUrl::FullyDecoded), QStringLiteral("on"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("lobby_pin"), QUrl::FullyDecoded), QStringLiteral("654321"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("source_meeting"), QUrl::FullyDecoded), QString());
     }
 
     void bookingAcceptsConfirmedSuccessResponses() {
@@ -287,10 +325,10 @@ private slots:
             {QStringLiteral("one@example.invalid"), QStringLiteral("two@example.invalid")},
             QStringLiteral("Team & guests"), MeetingInvitation::bodyFromForm(html));
         const QUrlQuery query(QString::fromUtf8(body));
-        QCOMPARE(query.queryItemValue(QStringLiteral("emails")), QStringLiteral("one@example.invalid,two@example.invalid"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("message_title")), QStringLiteral("Team & guests"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("message")), QStringLiteral("<p>Join &amp; ready</p>"));
-        QCOMPARE(query.queryItemValue(QStringLiteral("csrfmiddlewaretoken")), QStringLiteral("test-csrf"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("emails"), QUrl::FullyDecoded), QStringLiteral("one@example.invalid,two@example.invalid"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("message_title"), QUrl::FullyDecoded), QStringLiteral("Team & guests"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("message"), QUrl::FullyDecoded), QStringLiteral("<p>Join &amp; ready</p>"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("csrfmiddlewaretoken"), QUrl::FullyDecoded), QStringLiteral("test-csrf"));
         QVERIFY(MeetingInvitation::subjectFromForm(QByteArrayLiteral("<html>Sign in</html>")).isEmpty());
         QVERIFY(MeetingInvitation::subjectFromForm(QByteArrayLiteral(
             "<form><input name='message_title' required></form>")).isEmpty());
@@ -314,9 +352,12 @@ private slots:
                                                      QStringLiteral("moderator@example.invalid")}));
         QVERIFY(recipients->invitees.isEmpty());
         QVERIFY(!MeetingInvitation::normalizeRecipients({QStringLiteral("bad address")}, {}, {}).has_value());
+        QVERIFY(!MeetingInvitation::normalizeRecipients({"first,second@example.invalid"}, {}, {}));
     }
 
-    void localHttpsJourneySignsInBooksInvitesSharesAndSignsOut() {
+private:
+    template<typename Scenario>
+    void withLocalPortal(Scenario run) {
         QCoreApplication::setApplicationVersion(QStringLiteral(VIAMIORA_VERSION));
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -415,6 +456,385 @@ private slots:
         PortalConfig config(directory.filePath(QStringLiteral("settings.ini")));
         QVERIFY(config.setPortalUrl(origin));
         QVERIFY(config.setLanguage(QStringLiteral("de")));
+        RemoveCredential removeCredential{origin, username};
+        run(config, directory, start, server);
+    }
+
+private slots:
+    void explicitSavedSignInKeepsThePasswordOutOfTheForm() {
+        withLocalPortal([](PortalConfig &config, const QTemporaryDir &directory,
+                           const QDateTime &, QProcess &) {
+            const auto user = QStringLiteral("creator@example.invalid");
+            QVERIFY(CredentialStore::save(config.portalUrl(), {user, "local-password"}, nullptr));
+            PortalSession session(config);
+            QTRY_VERIFY_WITH_TIMEOUT(session.savedAccounts().contains(user), 3000);
+            bool exposed = false;
+            connect(&session, &PortalSession::prefillChanged, &session, [&] {
+                if (!session.prefillPassword().isEmpty()) exposed = true;
+            });
+            session.signIn(user, {});
+            session.signIn(user, {});
+            QTRY_VERIFY_WITH_TIMEOUT(session.signedIn(), 7000);
+            QVERIFY(!exposed);
+            QFile posts(directory.filePath("login-post-count"));
+            QVERIFY(posts.open(QIODevice::ReadOnly));
+            QCOMPARE(posts.readAll(), QByteArray("1"));
+        });
+    }
+
+    void missingSavedLoginAllowsManualEntry() {
+        withLocalPortal([](PortalConfig &config, const QTemporaryDir &directory,
+                           const QDateTime &, QProcess &) {
+            const auto user = QStringLiteral("creator@example.invalid");
+            QVERIFY(CredentialStore::save(config.portalUrl(), {user, "local-password"}, nullptr));
+            PortalSession session(config);
+            QTRY_VERIFY_WITH_TIMEOUT(session.savedAccounts().contains(user), 3000);
+            QVERIFY(CredentialStore::remove(config.portalUrl(), user, nullptr));
+            session.requestSavedPassword(user);
+            session.signIn(user, {});
+            QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 7000);
+            QVERIFY(!session.signedIn());
+            QVERIFY(session.status().contains("Saved password unavailable"));
+            QVERIFY(!QFile::exists(directory.filePath("login-post-count")));
+            session.signIn(user, "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(session.signedIn() && !session.busy(), 7000);
+            QTRY_VERIFY_WITH_TIMEOUT(CredentialStore::load(config.portalUrl(), user, nullptr).has_value(), 3000);
+        });
+    }
+
+    void loginPreservesLiteralFormCharacters() {
+        withLocalPortal([](PortalConfig &config, const QTemporaryDir &, const QDateTime &, QProcess &) {
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "C++%26&=sample");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 7000);
+            QVERIFY(session.signedIn());
+            QTRY_VERIFY_WITH_TIMEOUT(!session.savedAccounts().isEmpty(), 7000);
+        });
+    }
+
+    void invitationConfirmation_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<bool>("confirmed");
+        QTest::addColumn<QString>("guest");
+        QTest::newRow("missing-participant") << QString("missing") << false << QString("added@example.invalid");
+        QTest::newRow("wrong-role") << QString("wrong-role") << false << QString("added@example.invalid");
+        QTest::newRow("unknown-invites") << QString("null") << false << QString("added@example.invalid");
+        QTest::newRow("error-with-data") << QString("error") << false << QString("added@example.invalid");
+        QTest::newRow("rate-limit") << QString("limited") << false << QString("added@example.invalid");
+        QTest::newRow("leave-details") << QString("leave") << true << QString("added@example.invalid");
+        QTest::newRow("client-side-subject") << QString("client-side-invitation-subject") << true << QString("guest2@example.invalid");
+        QTest::newRow("encoded-list-and-plus") << QString("encoded") << true << QString("added+team@example.invalid");
+    }
+
+    void invitationConfirmation() {
+        QFETCH(QString, mode);
+        QFETCH(bool, confirmed);
+        QFETCH(QString, guest);
+        withLocalPortal([&](PortalConfig &config, const QTemporaryDir &directory,
+                            const QDateTime &start, QProcess &) {
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.bookingTypes().isEmpty(), 7000);
+            QFile scenario(directory.filePath(mode == "client-side-invitation-subject" ? mode : "detail-scenario"));
+            QVERIFY(scenario.open(QIODevice::WriteOnly));
+            scenario.write(mode.toUtf8());
+            scenario.close();
+            QSignalSpy created(&session, &PortalSession::meetingCreated);
+            QSignalSpy submitted(&session, &PortalSession::invitationsSubmitted);
+            connect(&session, &PortalSession::meetingCreated, &session, &PortalSession::fetchMeetingLinks);
+            if (mode == "leave")
+                connect(&session, &PortalSession::meetingCreated, &session, &PortalSession::cancelMeetingLinks);
+            const auto before = QDateTime::currentMSecsSinceEpoch();
+            session.createMeeting("Local journey", start.toMSecsSinceEpoch(), start.addSecs(3600).toMSecsSinceEpoch(),
+                                  1, "123456", {guest}, {"lead@example.invalid"}, "654321");
+            QTRY_COMPARE_WITH_TIMEOUT(created.size(), 1, 7000);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.inviting() && !session.linksBusy() && !session.busy(), 7000);
+            QCOMPARE(submitted.size(), confirmed ? 1 : 0);
+            QFile posts(directory.filePath("invitation-post-count"));
+            QVERIFY(posts.open(QIODevice::ReadOnly));
+            QCOMPARE(posts.readAll().toInt(), mode == "limited" ? 1 : 2);
+            if (mode == "limited") {
+                QVERIFY(session.automaticRefreshDueAtMs() >= before + 1800000);
+                QVERIFY(!QFile::exists(directory.filePath("read-after-limit")));
+            }
+            if (mode == "leave") {
+                QVERIFY(session.meetingLinks().isEmpty());
+                return;
+            }
+            if (confirmed) {
+                QCOMPARE(session.invitationStatus(), QString("Invitations submitted."));
+                QCOMPARE(session.meetingLinks().value("participants").toList().last().toMap().value("email"), guest);
+                QVERIFY(!session.inviteToMeeting(321, {guest.toUpper()}, {}));
+            } else {
+                QVERIFY(session.invitationStatus().contains("could not be confirmed"));
+            }
+            if (mode == "error") {
+                QVERIFY(session.meetingLinks().isEmpty());
+                QVERIFY(!session.inviteToMeeting(321, {"other@example.invalid"}, {}));
+            }
+        });
+    }
+
+    void upcomingPagesArePublishedTogether() {
+        withLocalPortal([](PortalConfig &config, const QTemporaryDir &directory,
+                           const QDateTime &, QProcess &) {
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.savedAccounts().isEmpty(), 7000);
+            QSignalSpy changed(&session, &PortalSession::meetingsChanged);
+            const auto refresh = [&](const QByteArray &mode) {
+                QFile scenario(directory.filePath("list-scenario"));
+                QVERIFY(scenario.open(QIODevice::WriteOnly));
+                scenario.write(mode);
+                scenario.close();
+                session.refreshMeetings();
+                QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 7000);
+            };
+            refresh("normal");
+            QCOMPARE(session.meetings().size(), 2);
+            QCOMPARE(session.meetings().last().toMap().value("id").toInt(), 322);
+            QCOMPARE(changed.size(), 1);
+            const auto complete = session.meetings();
+            for (const auto mode : {"foreign", "loop", "duplicate", "error", "broken-row", "invalid-end", "limited"}) {
+                const auto before = QDateTime::currentMSecsSinceEpoch();
+                refresh(mode);
+                QCOMPARE(session.meetings(), complete);
+                QCOMPARE(changed.size(), 1);
+                QVERIFY(!session.status().isEmpty());
+                QVERIFY(!QFile::exists(directory.filePath("unexpected-page")));
+                if (QByteArray(mode) == "limited")
+                    QVERIFY(session.automaticRefreshDueAtMs() >= before + 1800000);
+            }
+            refresh("capped");
+            QCOMPARE(session.meetings().size(), 5);
+            QVERIFY(session.status().contains("More upcoming"));
+            QVERIFY(!QFile::exists(directory.filePath("unexpected-page")));
+        });
+    }
+
+    void pastMeetingExportsWithoutAccessCodes() {
+        withLocalPortal([](PortalConfig &config, const QTemporaryDir &, const QDateTime &, QProcess &) {
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.savedAccounts().isEmpty(), 7000);
+            const auto first = QDate::currentDate().addDays(-7);
+            session.loadMeetingWeek(first.toString(Qt::ISODate), first.addDays(6).toString(Qt::ISODate));
+            QTRY_COMPARE_WITH_TIMEOUT(session.historicalMeetings().size(), 1, 7000);
+            session.fetchMeetingLinks(320);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
+            const auto url = session.calendarInvite(320);
+            QVERIFY(url.isLocalFile());
+            QFile file(url.toLocalFile());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const auto data = file.readAll();
+            QVERIFY(data.contains("SUMMARY:Past call\r\n"));
+            QVERIFY(data.contains("URL:" + config.portalUrl().toUtf8() + "/meeting/320/\r\n"));
+            QVERIFY(!data.contains("pin="));
+            QVERIFY(!data.contains("/webapp/"));
+        });
+    }
+
+    void updatedListReplacesCachedAccess_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("revoked") << QString("changed-access");
+        QTest::newRow("new-links") << QString("rotated-links");
+    }
+
+    void updatedListReplacesCachedAccess() {
+        QFETCH(QString, mode);
+        withLocalPortal([&](PortalConfig &config, const QTemporaryDir &directory,
+                           const QDateTime &, QProcess &) {
+            QFile pages(directory.filePath("list-scenario"));
+            QVERIFY(pages.open(QIODevice::WriteOnly));
+            pages.close();
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.savedAccounts().isEmpty(), 7000);
+            session.fetchMeetingLinks(321);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
+            QVERIFY(session.meetings().first().toMap().value("manageable").toBool());
+            QVERIFY(pages.open(QIODevice::WriteOnly));
+            pages.write(mode.toUtf8());
+            pages.close();
+            session.refreshMeetings();
+            QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 7000);
+            const auto updated = session.meetings().first().toMap();
+            if (mode == "rotated-links") {
+                QVERIFY(updated.value("manageable").toBool());
+                QVERIFY(updated.value("fullUrl").toString().endsWith("&pin=0815"));
+                QVERIFY(updated.value("identityUrl").toString().endsWith("&pin=1267"));
+            } else {
+                QVERIFY(!updated.value("manageable").toBool());
+                QVERIFY(updated.value("fullUrl").toString().isEmpty());
+                QVERIFY(updated.value("identityUrl").toString().isEmpty());
+            }
+            QVERIFY(!session.inviteToMeeting(321, {"added@example.invalid"}, {}));
+            QVERIFY(!session.removeInvitation(321, 17));
+            QVERIFY(session.meetingLinks().value("moderatorUrl").toString().isEmpty());
+        });
+    }
+
+    void bookingFormLimitDelaysBackgroundReads() {
+        withLocalPortal([](PortalConfig &config, const QTemporaryDir &directory, const QDateTime &start, QProcess &) {
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.bookingTypes().isEmpty(), 7000);
+            QFile limit(directory.filePath("limit-booking"));
+            QVERIFY(limit.open(QIODevice::WriteOnly));
+            limit.close();
+            const auto before = QDateTime::currentMSecsSinceEpoch();
+            session.createMeeting("Local journey", start.toMSecsSinceEpoch(), start.addSecs(3600).toMSecsSinceEpoch(),
+                                  1, "123456");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.creatingMeeting(), 7000);
+            QVERIFY(!QFile::exists(directory.filePath("book-post-count")));
+            QVERIFY(session.automaticRefreshDueAtMs() >= before + 1800000);
+        });
+    }
+
+    void bookingRejectsIdenticalRolePins() {
+        withLocalPortal([](PortalConfig &config, const QTemporaryDir &, const QDateTime &start, QProcess &) {
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.bookingTypes().isEmpty(), 7000);
+            session.createMeeting("Local journey", start.toMSecsSinceEpoch(), start.addSecs(3600).toMSecsSinceEpoch(),
+                                  1, "123456", {}, {}, "123456");
+            QVERIFY(!session.creatingMeeting());
+            QVERIFY(session.creationStatus().contains("Check the meeting details"));
+        });
+    }
+
+    void conflictingLinksAreNeverSharedAsGuest_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("moderator-link") << QString("moderator-as-guest");
+        QTest::newRow("two-guest-pins") << QString("double-guest-pin");
+        QTest::newRow("two-moderator-pins") << QString("double-moderator-pin");
+    }
+
+    void conflictingLinksAreNeverSharedAsGuest() {
+        QFETCH(QString, mode);
+        withLocalPortal([&](PortalConfig &config, const QTemporaryDir &directory,
+                            const QDateTime &, QProcess &) {
+            QFile pages(directory.filePath("list-scenario"));
+            QVERIFY(pages.open(QIODevice::WriteOnly));
+            pages.close();
+            QFile scenario(directory.filePath("detail-scenario"));
+            QVERIFY(scenario.open(QIODevice::WriteOnly));
+            scenario.write(mode.toUtf8());
+            scenario.close();
+            if (mode == "double-moderator-pin") {
+                QFile fallback(directory.filePath("portal-guest-link"));
+                QVERIFY(fallback.open(QIODevice::WriteOnly));
+            }
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.savedAccounts().isEmpty(), 7000);
+            session.fetchMeetingLinks(321);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
+            const auto links = session.meetingLinks();
+            QCOMPARE(links.value("id").toInt(), 321);
+            const auto guest = links.value("participantUrl").toString();
+            QVERIFY(guest.isEmpty() || guest == config.portalUrl() + "/meeting/321/");
+            QVERIFY(session.meetings().first().toMap().value("fullUrl").toString().isEmpty());
+            QCOMPARE(links.value("participantPin").toString(), QString("0047"));
+        });
+    }
+
+    void removalRequiresAnUnambiguousRecipient_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("duplicate-invitation-id") << QString("duplicate-id");
+        QTest::newRow("address-is-only-a-substring") << QString("different-removal-address");
+    }
+
+    void removalRequiresAnUnambiguousRecipient() {
+        QFETCH(QString, mode);
+        withLocalPortal([&](PortalConfig &config, const QTemporaryDir &directory,
+                            const QDateTime &, QProcess &) {
+            QFile pages(directory.filePath("list-scenario"));
+            QVERIFY(pages.open(QIODevice::WriteOnly));
+            pages.close();
+            QFile setting(directory.filePath(mode == "duplicate-id" ? "detail-scenario" : mode));
+            QVERIFY(setting.open(QIODevice::WriteOnly));
+            setting.write(mode.toUtf8());
+            setting.close();
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.savedAccounts().isEmpty(), 7000);
+            session.fetchMeetingLinks(321);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
+            const bool started = session.removeInvitation(321, 17);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.inviting(), 7000);
+            QVERIFY(!QFile::exists(directory.filePath("remove-post-count")));
+            QCOMPARE(started, mode != "duplicate-id");
+            if (started) QVERIFY(session.invitationStatus().contains("could not be removed"));
+        });
+    }
+
+    void historyUsesCachedWeeksDuringRateLimits() {
+        withLocalPortal([](PortalConfig &config, const QTemporaryDir &directory,
+                           const QDateTime &, QProcess &) {
+            PortalSession session(config);
+            session.signIn("creator@example.invalid", "local-password");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.savedAccounts().isEmpty(), 7000);
+            const auto firstHistoryDay = QDate::currentDate().addDays(-7);
+            const auto lastHistoryDay = firstHistoryDay.addDays(6);
+            session.loadMeetingWeek(firstHistoryDay.toString(Qt::ISODate),
+                                    lastHistoryDay.toString(Qt::ISODate));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.historicalBusy(), 7000);
+            QCOMPARE(session.historicalMeetings().size(), 1);
+            QCOMPARE(session.historicalMeetings().first().toMap().value(QStringLiteral("id")).toInt(), 320);
+            session.fetchMeetingLinks(320);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
+            QCOMPARE(session.meetingLinks().value(QStringLiteral("participantPin")).toString(),
+                     QStringLiteral("0047"));
+            QFile historyCount(directory.filePath(QStringLiteral("history-count")));
+            QVERIFY(historyCount.open(QIODevice::ReadOnly));
+            const auto firstHistoryCount = historyCount.readAll();
+            historyCount.close();
+            session.loadMeetingWeek(firstHistoryDay.toString(Qt::ISODate),
+                                    lastHistoryDay.toString(Qt::ISODate));
+            QVERIFY(historyCount.open(QIODevice::ReadOnly));
+            QCOMPARE(historyCount.readAll(), firstHistoryCount);
+            historyCount.close();
+            QFile limitedHistory(directory.filePath(QStringLiteral("rate-limit-history")));
+            QVERIFY(limitedHistory.open(QIODevice::WriteOnly));
+            limitedHistory.close();
+            const auto olderFirst = firstHistoryDay.addDays(-7).toString(Qt::ISODate);
+            const auto olderLast = lastHistoryDay.addDays(-7).toString(Qt::ISODate);
+            session.loadMeetingWeek(olderFirst, olderLast);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.historicalBusy(), 7000);
+            QVERIFY(session.historicalStatus().contains(QStringLiteral("could not be loaded")));
+            QVERIFY(historyCount.open(QIODevice::ReadOnly));
+            const auto rateLimitedHistoryCount = historyCount.readAll();
+            historyCount.close();
+            session.loadMeetingWeek(olderFirst, olderLast);
+            QVERIFY(historyCount.open(QIODevice::ReadOnly));
+            QCOMPARE(historyCount.readAll(), rateLimitedHistoryCount);
+            historyCount.close();
+            QVERIFY(limitedHistory.remove());
+            session.loadMeetingWeek(firstHistoryDay.toString(Qt::ISODate),
+                                    lastHistoryDay.toString(Qt::ISODate));
+            QCOMPARE(session.historicalMeetings().size(), 1);
+            QVERIFY(historyCount.open(QIODevice::ReadOnly));
+            QCOMPARE(historyCount.readAll(), rateLimitedHistoryCount);
+            historyCount.close();
+            QVERIFY(!session.refreshMeetingsIfDue(false));
+        });
+    }
+
+    void localHttpsJourneySignsInBooksInvitesSharesAndSignsOut() {
+        withLocalPortal([this](PortalConfig &config, const QTemporaryDir &directory,
+                               const QDateTime &start, QProcess &server) {
+            exerciseJourney(config, directory, start, server);
+        });
+    }
+
+private:
+    void exerciseJourney(PortalConfig &config, const QTemporaryDir &directory,
+                         const QDateTime &start, QProcess &server) {
+        const auto origin = config.portalUrl();
+        const auto username = QStringLiteral("creator@example.invalid");
+        const auto end = start.addSecs(3600);
+        const auto logPath = directory.filePath(QStringLiteral("invitations.json"));
         BrandingService branding(config);
         branding.load(origin);
         const QUrl expectedLogo(origin + QStringLiteral("/site_media/brand.svg"));
@@ -447,8 +867,6 @@ private slots:
         QVERIFY(brandingCount.open(QIODevice::ReadOnly));
         QCOMPARE(brandingCount.readAll(), firstBrandingRequestCount);
         brandingCount.close();
-        RemoveCredential removeCredential{origin, username};
-
         QFile missingCsrf(directory.filePath(QStringLiteral("missing-login-csrf")));
         QVERIFY(missingCsrf.open(QIODevice::WriteOnly));
         missingCsrf.close();
@@ -510,8 +928,13 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(invalidFinished.size(), 1, 7000);
         QCOMPARE(invalidReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 400);
         invalidReply->deleteLater();
-        auto *restReply = contractClient.post(restRequest, QByteArrayLiteral(
-            R"({"title":"Synthetic API booking","source":null,"send_emails":false,"recipients":[],"moderators":[]})"));
+        const QJsonObject booking{
+            {"title", "Synthetic API booking"}, {"type", 1},
+            {"ts_start", start.toUTC().toString(Qt::ISODate)}, {"ts_stop", end.toUTC().toString(Qt::ISODate)},
+            {"source", QJsonValue::Null}, {"send_emails", false}, {"recipients", QJsonArray{}},
+            {"moderators", QJsonArray{}}
+        };
+        auto *restReply = contractClient.post(restRequest, QJsonDocument(booking).toJson(QJsonDocument::Compact));
         QSignalSpy restFinished(restReply, &QNetworkReply::finished);
         QTRY_COMPARE_WITH_TIMEOUT(restFinished.size(), 1, 7000);
         QCOMPARE(restReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 200);
@@ -548,48 +971,6 @@ private slots:
         QCOMPARE(restBookCount.readAll(), QByteArray("2"));
         restBookCount.close();
 
-        const auto firstHistoryDay = QDate::currentDate().addDays(-7);
-        const auto lastHistoryDay = firstHistoryDay.addDays(6);
-        session.loadMeetingWeek(firstHistoryDay.toString(Qt::ISODate),
-                                lastHistoryDay.toString(Qt::ISODate));
-        QTRY_VERIFY_WITH_TIMEOUT(!session.historicalBusy(), 7000);
-        QCOMPARE(session.historicalMeetings().size(), 1);
-        QCOMPARE(session.historicalMeetings().first().toMap().value(QStringLiteral("id")).toInt(), 320);
-        session.fetchMeetingLinks(320);
-        QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
-        QCOMPARE(session.meetingLinks().value(QStringLiteral("participantPin")).toString(),
-                 QStringLiteral("0047"));
-        QFile historyCount(directory.filePath(QStringLiteral("history-count")));
-        QVERIFY(historyCount.open(QIODevice::ReadOnly));
-        const auto firstHistoryCount = historyCount.readAll();
-        historyCount.close();
-        session.loadMeetingWeek(firstHistoryDay.toString(Qt::ISODate),
-                                lastHistoryDay.toString(Qt::ISODate));
-        QVERIFY(historyCount.open(QIODevice::ReadOnly));
-        QCOMPARE(historyCount.readAll(), firstHistoryCount);
-        historyCount.close();
-        QFile limitedHistory(directory.filePath(QStringLiteral("rate-limit-history")));
-        QVERIFY(limitedHistory.open(QIODevice::WriteOnly));
-        limitedHistory.close();
-        const auto olderFirst = firstHistoryDay.addDays(-7).toString(Qt::ISODate);
-        const auto olderLast = lastHistoryDay.addDays(-7).toString(Qt::ISODate);
-        session.loadMeetingWeek(olderFirst, olderLast);
-        QTRY_VERIFY_WITH_TIMEOUT(!session.historicalBusy(), 7000);
-        QVERIFY(session.historicalStatus().contains(QStringLiteral("could not be loaded")));
-        QVERIFY(historyCount.open(QIODevice::ReadOnly));
-        const auto rateLimitedHistoryCount = historyCount.readAll();
-        historyCount.close();
-        session.loadMeetingWeek(olderFirst, olderLast);
-        QVERIFY(historyCount.open(QIODevice::ReadOnly));
-        QCOMPARE(historyCount.readAll(), rateLimitedHistoryCount);
-        historyCount.close();
-        QVERIFY(limitedHistory.remove());
-        session.loadMeetingWeek(firstHistoryDay.toString(Qt::ISODate),
-                                lastHistoryDay.toString(Qt::ISODate));
-        QCOMPARE(session.historicalMeetings().size(), 1);
-        QVERIFY(historyCount.open(QIODevice::ReadOnly));
-        QCOMPARE(historyCount.readAll(), rateLimitedHistoryCount);
-        historyCount.close();
         QFile upcomingCount(directory.filePath(QStringLiteral("upcoming-count")));
         QVERIFY(upcomingCount.open(QIODevice::ReadOnly));
         const auto initialRefreshCount = upcomingCount.readAll();
@@ -703,7 +1084,7 @@ private slots:
         session.fetchMeetingLinks(321);
         QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
         const auto guestLink = session.meetingLinks().value(QStringLiteral("participantUrl")).toString();
-        QVERIFY(guestLink.contains(QStringLiteral("/webapp/#/?conference=room&pin=0047")));
+        QVERIFY(guestLink.contains(QStringLiteral("/webapp/#/?conference=room%40video.example.invalid&pin=0047")));
         QVERIFY(!guestLink.contains(QStringLiteral("/meeting/321/")));
         QFile wrongModeratorPin(directory.filePath(QStringLiteral("wrong-moderator-pin")));
         QVERIFY(wrongModeratorPin.open(QIODevice::WriteOnly));
@@ -823,6 +1204,7 @@ private slots:
         session.fetchMeetingLinks(321);
         QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
         QVERIFY(!session.meetingLinks().value(QStringLiteral("canChange")).toBool());
+        QVERIFY(unsupportedInvites.remove());
         QSignalSpy meetingChanges(&session, &PortalSession::meetingsChanged);
         session.refreshMeetings();
         QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 7000);
@@ -886,7 +1268,8 @@ private slots:
                               end.toMSecsSinceEpoch(), 1, QStringLiteral("123456"), {}, {},
                               QStringLiteral("654321"));
         QTRY_COMPARE_WITH_TIMEOUT(created.size(), 2, 7000);
-        QTRY_VERIFY_WITH_TIMEOUT(!session.creatingMeeting() && !session.busy(), 7000);
+        QTRY_VERIFY_WITH_TIMEOUT(!session.creatingMeeting() && !session.busy() && !session.inviting(), 7000);
+        QCOMPARE(session.invitationStatus(), QStringLiteral("Invitations submitted."));
         QCOMPARE(created.at(1).at(0).toInt(), 323);
         QCOMPARE(session.meetings().size(), 2);
         QVERIFY(reconciledBooking.remove());
@@ -940,21 +1323,18 @@ private slots:
         QVERIFY(unresolvedMeeting.remove());
         QFile invitationPosts(directory.filePath(QStringLiteral("invitation-post-count")));
         QVERIFY(invitationPosts.open(QIODevice::ReadOnly));
-        const auto invitationsBeforeClientSubject = invitationPosts.readAll().toInt();
+        const auto invitationsBeforeStaleRedirect = invitationPosts.readAll().toInt();
         invitationPosts.close();
-        QFile clientSubject(directory.filePath(QStringLiteral("client-side-invitation-subject")));
-        QVERIFY(clientSubject.open(QIODevice::WriteOnly));
-        clientSubject.close();
+        // A stale wizard redirect points at an existing meeting. Never send new addresses to it.
         session.createMeeting(QStringLiteral("Local journey"), start.toMSecsSinceEpoch(),
                               end.toMSecsSinceEpoch(), 1, QStringLiteral("123456"),
-                              {QStringLiteral("newguest@example.invalid")}, {}, QStringLiteral("654321"));
-        QTRY_COMPARE_WITH_TIMEOUT(created.size(), 3, 7000);
-        QTRY_VERIFY_WITH_TIMEOUT(!session.inviting() && !session.creatingMeeting(), 7000);
-        QCOMPARE(session.invitationStatus(), QStringLiteral("Invitations submitted."));
+                              {QStringLiteral("unrelated@example.invalid")}, {}, QStringLiteral("654321"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.inviting() && !session.creatingMeeting() && !session.busy(), 7000);
+        QCOMPARE(created.size(), 2);
+        QVERIFY(session.creationStatus().contains("could not be confirmed"));
         QVERIFY(invitationPosts.open(QIODevice::ReadOnly));
-        QVERIFY(invitationPosts.readAll().toInt() > invitationsBeforeClientSubject);
+        QCOMPARE(invitationPosts.readAll().toInt(), invitationsBeforeStaleRedirect);
         invitationPosts.close();
-        QVERIFY(clientSubject.remove());
 
         session.fetchMeetingLinks(321);
         QTRY_VERIFY_WITH_TIMEOUT(!session.linksBusy(), 7000);
@@ -1042,12 +1422,16 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!session.signedIn() && !session.busy(), 7000);
         QVERIFY(session.meetings().isEmpty());
         QVERIFY(session.status().contains(QStringLiteral("session expired")));
+        QVERIFY(session.meetingLinks().isEmpty());
+        QVERIFY(session.username().isEmpty());
+        QVERIFY(session.bookingTypes().isEmpty());
         session.signOut();
         QTRY_VERIFY_WITH_TIMEOUT(!session.signedIn() && !session.busy(), 7000);
         server.kill();
         QVERIFY(server.waitForFinished(3000));
     }
 
+private slots:
     void localHttpsRejectsUnknownCertificate() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

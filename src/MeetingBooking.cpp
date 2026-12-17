@@ -1,4 +1,5 @@
 #include "MeetingBooking.hpp"
+#include "PortalForm.hpp"
 
 #include <QDateTime>
 #include <QRegularExpression>
@@ -119,28 +120,28 @@ QByteArray MeetingBooking::requestBody(const QByteArray &csrf, const QString &ti
                                        const QString &moderatorPin) {
     const auto start = QDateTime::fromMSecsSinceEpoch(startMs);
     const auto end = QDateTime::fromMSecsSinceEpoch(endMs);
-    QUrlQuery form;
-    form.addQueryItem(QStringLiteral("csrfmiddlewaretoken"), QString::fromLatin1(csrf));
-    form.addQueryItem(QStringLiteral("wizard"), QStringLiteral("1"));
-    form.addQueryItem(QStringLiteral("meeting_type"), QString::number(type));
-    form.addQueryItem(QStringLiteral("title"), title);
-    form.addQueryItem(QStringLiteral("date"), start.toString(QStringLiteral("yyyy-MM-dd")));
-    form.addQueryItem(QStringLiteral("date_start"), start.toString(QStringLiteral("yyyy-MM-dd")));
-    form.addQueryItem(QStringLiteral("date"), start.toString(QStringLiteral("HH:mm")));
-    form.addQueryItem(QStringLiteral("time_start"), start.toString(QStringLiteral("HH:mm")));
-    form.addQueryItem(QStringLiteral("date"), end.toString(QStringLiteral("HH:mm")));
-    form.addQueryItem(QStringLiteral("time_stop"), end.toString(QStringLiteral("HH:mm")));
-    form.addQueryItem(QStringLiteral("recurring_rule"), QString());
-    form.addQueryItem(QStringLiteral("layout"), QStringLiteral("automatic"));
-    form.addQueryItem(QStringLiteral("use_pin"), QStringLiteral("on"));
-    form.addQueryItem(QStringLiteral("pin"), pin);
-    form.addQueryItem(QStringLiteral("initial-pin"), initialPin);
+    PortalForm form;
+    form.add("csrfmiddlewaretoken", QString::fromLatin1(csrf));
+    form.add("wizard", QStringLiteral("1"));
+    form.add("meeting_type", QString::number(type));
+    form.add("title", title);
+    form.add("date", start.toString(QStringLiteral("yyyy-MM-dd")));
+    form.add("date_start", start.toString(QStringLiteral("yyyy-MM-dd")));
+    form.add("date", start.toString(QStringLiteral("HH:mm")));
+    form.add("time_start", start.toString(QStringLiteral("HH:mm")));
+    form.add("date", end.toString(QStringLiteral("HH:mm")));
+    form.add("time_stop", end.toString(QStringLiteral("HH:mm")));
+    form.add("recurring_rule", QString());
+    form.add("layout", QStringLiteral("automatic"));
+    form.add("use_pin", QStringLiteral("on"));
+    form.add("pin", pin);
+    form.add("initial-pin", initialPin);
     if (!moderatorPin.isEmpty()) {
-        form.addQueryItem(QStringLiteral("use_lobby_pin"), QStringLiteral("on"));
-        form.addQueryItem(QStringLiteral("lobby_pin"), moderatorPin);
+        form.add("use_lobby_pin", QStringLiteral("on"));
+        form.add("lobby_pin", moderatorPin);
     }
-    form.addQueryItem(QStringLiteral("source_meeting"), QString());
-    return form.query(QUrl::FullyEncoded).toUtf8();
+    form.add("source_meeting", QString());
+    return form.body;
 }
 
 int MeetingBooking::responseId(int status, QNetworkReply::NetworkError error,

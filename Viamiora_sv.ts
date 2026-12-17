@@ -286,6 +286,10 @@
         <translation>Logga in</translation>
     </message>
     <message>
+        <source>Sign in with Keychain</source>
+        <translation>Logga in med nyckelringen</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1152"/>
         <location filename="qml/Main.qml" line="1163"/>
         <source>Username</source>
@@ -1205,9 +1209,12 @@
         <translation>Inbjudningarna har skickats.</translation>
     </message>
     <message>
-        <location filename="src/PortalSessionBooking.cpp" line="190"/>
-        <source>Some invitations could not be sent here. Add them in the portal.</source>
-        <translation>Vissa inbjudningar kunde inte skickas här. Lägg till dem i portalen.</translation>
+        <source>Invitations could not be confirmed. Check the meeting in the portal.</source>
+        <translation>Inbjudningarna kunde inte bekräftas. Kontrollera mötet i portalen.</translation>
+    </message>
+    <message>
+        <source>More upcoming meetings are available in the portal.</source>
+        <translation>Fler kommande möten finns i portalen.</translation>
     </message>
     <message>
         <source>Time change was not confirmed. Check the portal.</source>

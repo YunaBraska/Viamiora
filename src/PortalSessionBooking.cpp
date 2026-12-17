@@ -64,11 +64,11 @@ void PortalSession::createMeeting(const QString &title, qint64 startMs, qint64 e
             bookingUrl = QUrl(item.toMap().value(QStringLiteral("url")).toString());
             break;
         }
-    static const QRegularExpression pinPattern(QStringLiteral(R"(^[0-9]{6}$)"));
+    static const QRegularExpression pinPattern(QStringLiteral(R"(^[0-9]{6}\z)"));
     if (!m_signedIn || m_busy || cleanTitle.isEmpty() || cleanTitle.size() > 100 ||
         startMs <= QDateTime::currentMSecsSinceEpoch() || endMs <= startMs ||
         endMs - startMs > 24 * 60 * 60 * 1000 || bookingUrl.isEmpty() ||
-        !pinPattern.match(pin).hasMatch() ||
+        !pinPattern.match(pin).hasMatch() || pin == moderatorPin ||
         (!moderatorPin.isEmpty() && !pinPattern.match(moderatorPin).hasMatch())) {
         m_creationStatus = tr("Check the meeting details and try again.");
         emit changed();
@@ -87,7 +87,9 @@ void PortalSession::createMeeting(const QString &title, qint64 startMs, qint64 e
     m_invitationStatus.clear();
     emit changed();
     QSet<int> knownIds;
-    for (const auto &item : m_meetings) knownIds.insert(item.toMap().value(QStringLiteral("id")).toInt());
+    for (const auto &item : m_meetings + m_historicalMeetings)
+        knownIds.insert(item.toMap().value(QStringLiteral("id")).toInt());
+    if (m_createdMeetingId > 0) knownIds.insert(m_createdMeetingId);
     const auto generation = m_generation;
     QNetworkRequest formRequest = portalRequest(bookingUrl, "text/html", m_config.language());
     m_createReply = m_network.get(formRequest);
@@ -143,12 +145,17 @@ void PortalSession::createMeeting(const QString &title, qint64 startMs, qint64 e
             if (generation != m_generation) return;
             m_creatingMeeting = false;
             const int id = MeetingBooking::responseId(status, error, finalUrl);
+            if (knownIds.contains(id) || isRateLimited(status)) {
+                m_creationStatus = tr("Booking could not be confirmed. Check the portal before trying again.");
+                emit changed();
+                return;
+            }
             if (id > 0) {
                 m_createdMeetingId = id;
                 m_creationStatus.clear();
                 emit changed();
-                emit meetingCreated(id, cleanTitle);
                 sendInvitations(id, cleanTitle, cleanInvitees, cleanModerators);
+                emit meetingCreated(id, cleanTitle);
                 refreshMeetings();
                 return;
             }
@@ -171,8 +178,8 @@ void PortalSession::createMeeting(const QString &title, qint64 startMs, qint64 e
 void PortalSession::sendInvitations(int id, const QString &title, const QStringList &invitees,
                                     const QStringList &moderators) {
     m_invitationQueue.clear();
-    if (!moderators.isEmpty()) m_invitationQueue.append({QStringLiteral("moderator"), moderators});
-    if (!invitees.isEmpty()) m_invitationQueue.append({QStringLiteral("participant"), invitees});
+    if (!moderators.isEmpty()) m_invitationQueue.append({true, moderators});
+    if (!invitees.isEmpty()) m_invitationQueue.append({false, invitees});
     if (m_invitationQueue.isEmpty()) return;
     m_invitationMeetingId = id;
     m_invitationFailures = 0;
@@ -215,20 +222,28 @@ bool PortalSession::inviteToMeeting(int meetingId, const QStringList &invitees,
     return true;
 }
 
-void PortalSession::sendNextInvitation(const QString &title) {
-    if (m_invitationQueue.isEmpty()) {
-        m_inviting = false;
-        m_invitationStatus = m_invitationFailures == 0
-            ? tr("Invitations submitted.")
-            : tr("Some invitations could not be sent here. Add them in the portal.");
-        emit changed();
-        if (m_invitationFailures == 0) emit invitationsSubmitted(m_invitationMeetingId);
-        if (m_detailMeetingId == m_invitationMeetingId) fetchMeetingLinks(m_invitationMeetingId);
+bool PortalSession::stopInvitationsIfBlocked(int status) {
+    if (!isRateLimited(status) && status != 401 && status != 403) return false;
+    m_inviting = false;
+    m_invitationQueue.clear();
+    m_invitationStatus = tr("Invitations could not be confirmed. Check the meeting in the portal.");
+    if (m_detailMeetingId == m_invitationMeetingId) {
+        m_linksBusy = false;
+        m_meetingLinks.clear();
+        emit linksChanged();
+    }
+    emit changed();
+    return true;
+}
+
+void PortalSession::sendNextInvitation(const QString &title, qsizetype index) {
+    if (index >= m_invitationQueue.size()) {
+        requestMeetingDetails(m_invitationMeetingId, true);
         return;
     }
-    const auto current = m_invitationQueue.takeFirst();
+    const auto current = m_invitationQueue.at(index);
     const auto path = QStringLiteral("/meeting/%1/invite/").arg(m_invitationMeetingId)
-        + (current.first == QStringLiteral("moderator") ? QStringLiteral("moderator/") : QString());
+        + (current.moderator ? QStringLiteral("moderator/") : QString());
     const auto detailPath = QStringLiteral("/meeting/%1/").arg(m_invitationMeetingId);
     const QUrl formUrl(m_portalUrl + path + QStringLiteral("?popup=1"));
     const auto generation = m_generation;
@@ -236,7 +251,7 @@ void PortalSession::sendNextInvitation(const QString &title) {
     m_invitationReply = m_network.get(get);
     auto *formReply = m_invitationReply.data();
     connect(formReply, &QNetworkReply::finished, this,
-            [this, formReply, generation, current, path, detailPath, formUrl, title] {
+            [this, formReply, generation, current, path, detailPath, formUrl, title, index] {
         if (m_invitationReply != formReply) return;
         m_invitationReply = nullptr;
         const auto html = formReply->readAll();
@@ -244,7 +259,7 @@ void PortalSession::sendNextInvitation(const QString &title) {
         const auto error = formReply->error();
         const auto finalPath = formReply->url().path();
         formReply->deleteLater();
-        if (generation != m_generation) return;
+        if (generation != m_generation || stopInvitationsIfBlocked(status)) return;
         const auto subject = MeetingInvitation::subjectFromForm(html, title);
         const auto message = MeetingInvitation::bodyFromForm(html);
         QByteArray csrf;
@@ -253,7 +268,7 @@ void PortalSession::sendNextInvitation(const QString &title) {
         if (error != QNetworkReply::NoError || status != 200 || finalPath != path ||
             html.size() > 256 * 1024 || subject.isEmpty() || message.isEmpty() || csrf.isEmpty()) {
             ++m_invitationFailures;
-            sendNextInvitation(title);
+            sendNextInvitation(title, index + 1);
             return;
         }
         QNetworkRequest post = portalRequest(formUrl, "text/html", m_config.language());
@@ -262,23 +277,23 @@ void PortalSession::sendNextInvitation(const QString &title) {
         post.setRawHeader("X-CSRFToken", csrf);
         post.setRawHeader("Origin", QUrl(m_portalUrl).toEncoded());
         post.setRawHeader("Referer", formUrl.toEncoded());
-        const auto body = MeetingInvitation::requestBody(csrf, current.second, subject, message);
+        const auto body = MeetingInvitation::requestBody(csrf, current.emails, subject, message);
         m_invitationReply = m_network.post(post, body);
         auto *inviteReply = m_invitationReply.data();
         connect(inviteReply, &QNetworkReply::finished, this,
-                [this, inviteReply, generation, detailPath, title] {
+                [this, inviteReply, generation, detailPath, title, index] {
             if (m_invitationReply != inviteReply) return;
             m_invitationReply = nullptr;
             const auto status = inviteReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             const auto error = inviteReply->error();
             const auto finalPath = inviteReply->url().path();
             inviteReply->deleteLater();
-            if (generation != m_generation) return;
+            if (generation != m_generation || stopInvitationsIfBlocked(status)) return;
             if (error != QNetworkReply::NoError || status < 200 || status >= 300 ||
                 finalPath != detailPath) {
                 ++m_invitationFailures;
             }
-            sendNextInvitation(title);
+            sendNextInvitation(title, index + 1);
         });
     });
 }

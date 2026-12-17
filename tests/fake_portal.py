@@ -7,7 +7,7 @@ import re
 import ssl
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -97,7 +97,44 @@ class Handler(BaseHTTPRequestHandler):
                 meetings.append({"id": 322, "title": "Other meeting",
                     "ts_start": self.server.start, "ts_stop": self.server.end,
                     "url": "/meeting/322/"})
-            self.send(200, json.dumps({"results": meetings}), "application/json")
+            scenario = self.server.log_path.with_name("list-scenario")
+            if scenario.exists():
+                mode = scenario.read_text()
+                offset = int(parse_qs(url.query).get("offset", ["0"])[0])
+                if offset and mode == "limited":
+                    self.send(429, "Slow down", headers=(("Retry-After", "1800"),))
+                    return
+                if offset >= 5 or offset and mode in ("foreign", "loop"):
+                    self.server.log_path.with_name("unexpected-page").touch()
+                following = "?limit=1&offset=1" if not offset else None
+                if mode == "foreign":
+                    following = "https://other.invalid/api/v1/meeting/upcoming/?offset=1"
+                elif mode == "loop":
+                    following = "?offset=0"
+                elif mode == "capped":
+                    following = f"?offset={offset + 1}"
+                elif mode == "duplicate":
+                    offset = 0
+                row = {"id": 321 + offset, "title": f"Page {offset + 1}",
+                       "ts_start": self.server.start, "ts_stop": self.server.end,
+                       "url": f"/meeting/{321 + offset}/"}
+                if offset and mode == "broken-row":
+                    del row["ts_start"]
+                if offset and mode == "invalid-end":
+                    row["ts_stop"] = row["ts_start"]
+                if not offset and mode == "rotated-links":
+                    room = f"https://127.0.0.1:{self.server.server_port}/webapp/#/?conference=new"
+                    row.update(can_change=True, full_url=room + "&pin=0815",
+                               moderator_url=room + "&pin=1267")
+                if not offset and mode == "changed-access":
+                    row.update(can_change=False, full_url=None, moderator_url=None)
+                self.send(200, json.dumps({"status": "Error" if offset and mode == "error" else "ok",
+                                           "count": 6 if mode == "capped" else 2,
+                                           "next": following, "results": [row]}),
+                          "application/json")
+                return
+            self.send(200, json.dumps({"count": len(meetings), "next": None, "results": meetings}),
+                      "application/json")
         elif path == "/api/v1/meeting/":
             params = parse_qs(url.query)
             first = datetime.fromisoformat(params.get("start", [""])[0].replace("Z", "+00:00"))
@@ -117,6 +154,9 @@ class Handler(BaseHTTPRequestHandler):
                     "ts_start": start.isoformat(), "ts_stop": (start + timedelta(hours=1)).isoformat(),
                     "url": "/meeting/320/"}]}), "application/json")
         elif path == "/book/":
+            if self.server.log_path.with_name("limit-booking").exists():
+                self.send(503, "Try later", headers=(("Retry-After", "1800"),))
+                return
             if self.server.log_path.with_name("broken-booking-form").exists():
                 self.send(200, '<form action="/book/?wizard=1&amp;wizard_current=1&amp;wizard_total=3">'
                           '<input name="renamed-pin" value="5678"></form>')
@@ -155,10 +195,13 @@ class Handler(BaseHTTPRequestHandler):
                           '<input name="confirm" value="remove-now">'
                           f'<strong>{escape(invite["email"])}</strong></form>')
             else:
+                address = invite["email"]
+                if self.server.log_path.with_name("different-removal-address").exists():
+                    address = "other-" + address
                 self.send(200, f'<form action="{path}?popup=1" method="post">'
                           '<input type="hidden" name="csrfmiddlewaretoken" value="test-csrf">'
                           '<input type="hidden" name="confirm" value="remove-now">'
-                          f'<strong>{escape(invite["email"])}</strong>'
+                          f'<strong>{escape(address)}</strong>'
                           '<button type="submit">Remove</button></form>')
         elif path == "/meeting/321/rebook/":
             count_path = self.server.log_path.with_name("rebook-form-count")
@@ -209,19 +252,45 @@ class Handler(BaseHTTPRequestHandler):
                        else self.server.detail_invites)
             portal_guest_link = self.server.log_path.with_name("portal-guest-link").exists()
             wrong_moderator_pin = self.server.log_path.with_name("wrong-moderator-pin").exists()
-            self.send(200, json.dumps({"meeting": {"id": 321,
+            scenario = self.server.log_path.with_name("detail-scenario")
+            mode = scenario.read_text() if scenario.exists() else ""
+            if mode == "limited":
+                self.server.log_path.with_name("read-after-limit").touch()
+            if mode == "missing":
+                invites = [item for item in invites if item["is_moderator"]]
+            elif mode == "wrong-role":
+                invites = [dict(item, is_moderator=True) for item in invites]
+            elif mode == "null":
+                invites = None
+            elif mode == "encoded":
+                invites = json.dumps(invites)
+            elif mode == "duplicate-id":
+                invites = [dict(item, id=17) for item in invites]
+            guest = "/meeting/321/" if portal_guest_link else "/webapp/#/?conference=guest"
+            moderator = "/webapp/#/?conference=" + ("room%40video.example.invalid" if portal_guest_link else "moderator")
+            moderator += "&pin=" + ("9999" if wrong_moderator_pin else "0782")
+            if mode == "moderator-as-guest":
+                guest = moderator
+            elif mode == "double-guest-pin":
+                guest += "&pin=0047&pin=0782"
+            elif mode == "double-moderator-pin":
+                moderator += "&pin=0782"
+            self.send(200, json.dumps({"status": "Error" if mode == "error" else "ok",
+                "meeting": {"id": 321,
                 "title": "Local journey", "ts_start": self.server.start, "ts_stop": self.server.end,
                 "pin": "0047", "lobby_pin": "0782",
                 "description": "Agenda\nReview the next release.",
-                "full_url": host + ("/meeting/321/" if portal_guest_link else "/webapp/#/?conference=guest"),
-                "moderator_url": host + (("/webapp/#/?conference=room&pin=" + ("9999" if wrong_moderator_pin else "0782")) if portal_guest_link
-                                          else "/webapp/#/?conference=moderator&pin=0782"),
+                "full_url": host + guest, "moderator_url": host + moderator,
                 "room_name": "555123", "sip": "sip:555123@example.invalid",
                 "invites": invites, "can_change": True,
                 "url": ("/meeting/999/" if self.server.log_path.with_name("wrong-detail-url").exists()
                         else "" if portal_guest_link else "/meeting/321/")}}), "application/json")
             if slow_detail:
                 self.server.log_path.with_name("detail-finished").touch()
+        elif path == "/api/v1/meeting/323/":
+            self.send(200, json.dumps({"status": "ok", "meeting": {
+                "id": 323, "title": "Local journey", "invites": self.server.reconciled_invites}}),
+                "application/json")
         elif path == "/api/v1/meeting/322/":
             count_path = self.server.log_path.with_name("detail-322-count")
             previous = int(count_path.read_text()) if count_path.exists() else 0
@@ -257,7 +326,8 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Referer") != origin + "/accounts/login/?next=/"):
                 self.send(403, "Invalid sign-in request")
                 return
-            if form.get("username") == ["creator@example.invalid"] and form.get("password") == ["local-password"]:
+            if (form.get("username") == ["creator@example.invalid"]
+                    and form.get("password") in (["local-password"], ["C++%26&=sample"])):
                 self.send(302, headers=(("Location", "/"),
                                         ("Set-Cookie", "session=local-test; Path=/; Secure")))
             else:
@@ -276,6 +346,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(400, '{"detail":"Bad Request"}', "application/json")
                 return
             if (not isinstance(request, dict)
+                    or request.get("type") != 1
+                    or request.get("ts_start") != datetime.fromisoformat(self.server.start).astimezone(
+                        timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    or request.get("ts_stop") != datetime.fromisoformat(self.server.end).astimezone(
+                        timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                     or request.get("source", "missing") is not None
                     or request.get("send_emails") is not False
                     or request.get("recipients") != []
@@ -315,9 +390,10 @@ class Handler(BaseHTTPRequestHandler):
                     "url": "/meeting/323/", "room_name": "reconciled"})
                 self.send(200, "Booking result unknown")
                 return
-            self.server.meetings = [{"id": 321, "title": "Local journey",
-                "ts_start": self.server.start, "ts_stop": self.server.end,
-                "url": "/meeting/321/"}]
+            if not self.server.meetings:
+                self.server.meetings = [{"id": 321, "title": "Local journey",
+                    "ts_start": self.server.start, "ts_stop": self.server.end,
+                    "url": "/meeting/321/"}]
             self.send(302, headers=(("Location", "/meeting/321/invite/?wizard=1&wizard_current=2&wizard_total=3"),))
             return
         if url.path == "/meeting/321/rebook/":
@@ -370,16 +446,20 @@ class Handler(BaseHTTPRequestHandler):
                         != "<p>Join</p>\n<p>Use the link</p>")):
                 self.send(400, "Invalid invitation")
                 return
-            self.server.invitations[role] = addresses
-            for email in self.server.invitations[role]:
-                if not any(item["email"].casefold() == email.casefold()
-                           for item in self.server.detail_invites):
-                    self.server.detail_invites.append({"id": 19 + len(self.server.detail_invites),
-                        "email": email, "is_moderator": role == "moderator"})
-            self.server.log_path.write_text(json.dumps(self.server.invitations))
             count_path = self.server.log_path.with_name("invitation-post-count")
             previous = int(count_path.read_text()) if count_path.exists() else 0
             count_path.write_text(str(previous + 1))
+            scenario = self.server.log_path.with_name("detail-scenario")
+            if scenario.exists() and scenario.read_text() == "limited":
+                self.send(429, "Slow down", headers=(("Retry-After", "1800"),))
+                return
+            self.server.invitations[role] = addresses
+            roster = self.server.detail_invites if meeting_id == 321 else self.server.reconciled_invites
+            for email in self.server.invitations[role]:
+                if not any(item["email"].casefold() == email.casefold() for item in roster):
+                    roster.append({"id": max((item["id"] for item in roster), default=0) + 1,
+                        "email": email, "is_moderator": role == "moderator"})
+            self.server.log_path.write_text(json.dumps(self.server.invitations))
             self.send(302, headers=(("Location", f"/meeting/{meeting_id}/"),))
             return
         if re.fullmatch(r"/meeting/321/invite/\d+/remove/", url.path):
@@ -422,6 +502,7 @@ def main():
     server.rest_meeting = None
     server.source = "portal"
     server.invitations = {}
+    server.reconciled_invites = []
     server.detail_invites = [
         {"id": 17, "email": "participant@example.invalid", "is_moderator": False},
         {"id": 18, "email": "creator@example.invalid", "is_moderator": True},

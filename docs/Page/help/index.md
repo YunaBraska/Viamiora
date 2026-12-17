@@ -13,13 +13,13 @@ Sign in, find a call, plan a meeting and join it from one place. These guide ima
 
 <a id="add-a-portal"></a>
 
-Enter your username, password and full Mividas portal address. Only HTTPS portal addresses are supported. Saved accounts use macOS Keychain.
+Enter your username, password and the HTTPS address of your Mividas portal. If a saved account has an empty password field, choose **Sign in with Keychain**.
 
 If your portal needs another sign-in method, open it in your browser. Never continue past a certificate warning.
 
 <figure class="doc-shot">
   <a href="{{ '/assets/guides/sign-in.png' | relative_url }}" target="_blank" rel="noopener" aria-label="Open the sign-in guide image at full size in a new tab"><img src="{{ '/assets/guides/sign-in.png' | relative_url }}" width="640" height="470" loading="lazy" alt="Sign-in fields in order: username, password and portal address"></a>
-  <figcaption>Enter the account and portal address together.</figcaption>
+  <figcaption>Check the username and portal before you sign in.</figcaption>
 </figure>
 
 ## Find a meeting
@@ -46,7 +46,9 @@ Open **New meeting** and set the title, date, time and invitees. With Calendar a
 
 ## Contacts and invitations
 
-Contacts can suggest addresses when you allow access. Meeting details show separate links and PINs for participants and moderators when the portal provides them. To add people to an existing meeting, open **Invitations in portal** from its details.
+Open the meeting and choose **Invite people**. Add each address once and choose **Send invitations**. To remove an invitation, use the remove button beside the address and confirm.
+
+If these controls are missing or a change is unconfirmed, check **Invitations in portal** before trying again. A saved invitation does not confirm email delivery.
 
 <figure class="doc-shot">
   <a href="{{ '/assets/guides/details.png' | relative_url }}" target="_blank" rel="noopener" aria-label="Open the meeting details guide image at full size in a new tab"><img src="{{ '/assets/guides/details.png' | relative_url }}" width="640" height="470" loading="lazy" alt="Focused meeting details with separate participant and moderator links, PINs, copy controls and invitation lists"></a>

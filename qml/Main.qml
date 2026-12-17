@@ -482,7 +482,7 @@ ApplicationWindow {
     property string contactQuery: ""
     property string lastSearchedQuery: ""
     property string schedulePin: appWindow.portalSession.newPin()
-    property string scheduleModeratorPin: appWindow.portalSession.newPin()
+    readonly property string scheduleModeratorPin: appWindow.portalSession.newPin(schedulePin)
     property string browserUrl: ""
     property string pendingBrowserUrl: ""
     property int pendingBrowserCookies: 0
@@ -601,7 +601,6 @@ ApplicationWindow {
             inviteeAddresses.clear()
             moderatorAddresses.clear()
             schedulePin = appWindow.portalSession.newPin()
-            scheduleModeratorPin = appWindow.portalSession.newPin()
             proposeStart()
         }
         if (overviewDayFilter !== "") {
@@ -1263,7 +1262,18 @@ ApplicationWindow {
                     }
                     SelectableText { visible: appWindow.portalConfig.error !== ""; text: appWindow.portalConfig.error; color: appWindow.errorColor; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     SelectableText { visible: appWindow.portalSession.status !== "" && appWindow.portalSession.status !== "Signed out." && !appWindow.portalSession.status.startsWith("Portal changed."); text: appWindow.portalSession.status; color: appWindow.muted; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                    PrimaryAction { objectName: "signInButton"; text: appWindow.portalSession.busy ? qsTr("Connecting…") : qsTr("Sign in"); Layout.fillWidth: true; enabled: !appWindow.portalSession.busy && portalAddress.text.trim() !== "" && portalUsername.text.trim() !== "" && (portalPassword.text !== "" || appWindow.portalSession.savedAccounts.includes(portalUsername.text.trim())); onClicked: appWindow.authenticate() }
+                    PrimaryAction {
+                        objectName: "signInButton"
+                        Layout.fillWidth: true
+                        readonly property bool useKeychain: portalPassword.text === "" &&
+                            appWindow.portalConfig.safePortalUrl(portalAddress.text) === appWindow.portalConfig.portalUrl &&
+                            appWindow.portalSession.savedAccounts.includes(portalUsername.text.trim())
+                        text: appWindow.portalSession.busy ? qsTr("Connecting…") :
+                              useKeychain && Qt.platform.os === "osx" ? qsTr("Sign in with Keychain") : qsTr("Sign in")
+                        enabled: !appWindow.portalSession.busy && portalAddress.text.trim() !== "" &&
+                                 portalUsername.text.trim() !== "" && (portalPassword.text !== "" || useKeychain)
+                        onClicked: appWindow.authenticate()
+                    }
                     LinkAction { text: "ⓘ " + qsTr("About"); Accessible.name: qsTr("About Viamiora"); Layout.alignment: Qt.AlignHCenter; onClicked: appWindow.section = Main.View.About }
                     Item { Layout.preferredHeight: 24 }
                 }

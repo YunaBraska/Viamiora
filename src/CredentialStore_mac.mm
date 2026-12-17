@@ -1,5 +1,7 @@
 #include "CredentialStore.hpp"
 #include <QCoreApplication>
+#include <QMutex>
+#include <QScopeGuard>
 
 #import <Foundation/Foundation.h>
 #import <LocalAuthentication/LocalAuthentication.h>
@@ -17,20 +19,40 @@ NSDictionary *baseQuery(const QString &origin, const QString &username = {}) {
     if (!username.isEmpty()) query[(__bridge id)kSecAttrAccount] = username.toNSString();
     return query;
 }
-void withoutDialog(NSMutableDictionary *query) {
+// LAContext covers the data protection keychain. Existing file-based items can
+// still open SecurityAgent, so scope the legacy UI setting to each operation.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+OSStatus keychainOperation(NSMutableDictionary *query, OSStatus (^operation)(CFDictionaryRef),
+                           CredentialStore::Access access = CredentialStore::Access::Silent) {
+    static QMutex interactionLock;
+    QMutexLocker lock(&interactionLock);
+    if (access == CredentialStore::Access::UserSignIn)
+        return operation((__bridge CFDictionaryRef)query);
+
     LAContext *context = [LAContext new];
     context.interactionNotAllowed = YES;
     query[(__bridge id)kSecUseAuthenticationContext] = context;
+    Boolean allowed = false;
+    if (SecKeychainGetUserInteractionAllowed(&allowed) != errSecSuccess ||
+        (allowed && SecKeychainSetUserInteractionAllowed(false) != errSecSuccess))
+        return errSecInteractionNotAllowed;
+    const auto restore = qScopeGuard([allowed] {
+        if (allowed) SecKeychainSetUserInteractionAllowed(true);
+    });
+    return operation((__bridge CFDictionaryRef)query);
 }
+#pragma clang diagnostic pop
 }
 
 QStringList CredentialStore::accounts(const QString &origin) {
     NSMutableDictionary *query = [baseQuery(origin) mutableCopy];
-    withoutDialog(query);
     query[(__bridge id)kSecReturnAttributes] = @YES;
     query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitAll;
-    CFTypeRef result = nullptr;
-    if (SecItemCopyMatching((__bridge CFDictionaryRef)query, &result) != errSecSuccess) return {};
+    __block CFTypeRef result = nullptr;
+    if (keychainOperation(query, ^(CFDictionaryRef item) {
+        return SecItemCopyMatching(item, &result);
+    }) != errSecSuccess) return {};
     id matches = CFBridgingRelease(result);
     NSArray *items = [matches isKindOfClass:NSArray.class] ? matches : @[matches];
     QStringList names;
@@ -44,14 +66,16 @@ QStringList CredentialStore::accounts(const QString &origin) {
     return names;
 }
 
-std::optional<PortalCredential> CredentialStore::load(const QString &origin, const QString &username, QString *error) {
+std::optional<PortalCredential> CredentialStore::load(const QString &origin, const QString &username,
+                                                      QString *error, Access access) {
     if (username.isEmpty()) return std::nullopt;
     NSMutableDictionary *query = [baseQuery(origin, username) mutableCopy];
-    withoutDialog(query);
     query[(__bridge id)kSecReturnData] = @YES;
     query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
-    CFTypeRef result = nullptr;
-    const auto status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    __block CFTypeRef result = nullptr;
+    const auto status = keychainOperation(query, ^(CFDictionaryRef item) {
+        return SecItemCopyMatching(item, &result);
+    }, access);
     if (status == errSecItemNotFound) return std::nullopt;
     if (status != errSecSuccess) {
         if (error) *error = QCoreApplication::translate("CredentialStore", "The saved login could not be read from Keychain.");
@@ -72,13 +96,13 @@ bool CredentialStore::save(const QString &origin, const PortalCredential &creden
     const auto password = credential.password.toUtf8();
     attributes[(__bridge id)kSecValueData] = [NSData dataWithBytes:password.constData() length:static_cast<NSUInteger>(password.size())];
     NSMutableDictionary *query = [baseQuery(origin, credential.username) mutableCopy];
-    withoutDialog(query);
-    auto status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attributes);
+    auto status = keychainOperation(query, ^(CFDictionaryRef item) {
+        return SecItemUpdate(item, (__bridge CFDictionaryRef)attributes);
+    });
     if (status == errSecItemNotFound) {
         NSMutableDictionary *item = [baseQuery(origin, credential.username) mutableCopy];
         [item addEntriesFromDictionary:attributes];
-        withoutDialog(item);
-        status = SecItemAdd((__bridge CFDictionaryRef)item, nullptr);
+        status = keychainOperation(item, ^(CFDictionaryRef add) { return SecItemAdd(add, nullptr); });
     }
     if (status == errSecSuccess) return true;
     if (error) *error = QCoreApplication::translate("CredentialStore", "The login worked, but it could not be saved in Keychain.");
@@ -91,8 +115,7 @@ bool CredentialStore::remove(const QString &origin, const QString &username, QSt
         return false;
     }
     NSMutableDictionary *query = [baseQuery(origin, username) mutableCopy];
-    withoutDialog(query);
-    const auto status = SecItemDelete((__bridge CFDictionaryRef)query);
+    const auto status = keychainOperation(query, ^(CFDictionaryRef item) { return SecItemDelete(item); });
     if (status == errSecSuccess || status == errSecItemNotFound) return true;
     if (error) *error = QCoreApplication::translate("CredentialStore", "The saved login could not be removed from Keychain.");
     return false;
