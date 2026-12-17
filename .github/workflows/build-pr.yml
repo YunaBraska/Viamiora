@@ -3,10 +3,7 @@ name: "🔍 CI · Pull Request"
 on:
   workflow_call:
   pull_request:
-    types:
-      - opened
-      - synchronize
-      - reopened
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
     inputs:
       verify_custom_qt:
@@ -22,13 +19,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  draft:
+    if: github.event.pull_request.draft
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_draft.yml@55e5278c8e7b2f67c53dec309b23008f761c2389
+
   changes:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@c9e11b8aae78d255aa3982c3aff2bc11a234f433
 
   version:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.result != 'failure' && needs.changes.outputs.docs_only != 'true' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result != 'failure' && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     outputs:
       value: ${{ steps.version.outputs.version }}-SNAPSHOT
