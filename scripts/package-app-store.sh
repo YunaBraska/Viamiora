@@ -4,6 +4,7 @@ set -eu
 version=${1:?missing App Store marketing version}
 build_number=${2:?missing App Store build number}
 : "${MACOS_APP_STORE_APPLICATION_IDENTITY:?missing App Store signing identity}"
+: "${MACOS_SIGNING_KEYCHAIN:?Missing Store signing keychain}"
 : "${MACOS_APP_STORE_PROFILE_PATH:?missing App Store provisioning profile}"
 : "${RUNNER_TEMP:?missing temporary runner directory}"
 
@@ -18,6 +19,6 @@ cmake -S . -B build-store -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-store --parallel 4
 python3 tools/package_macos.py --app build-store/viamiora.app \
   --qt "$qt" --output dist/app-store/Viamiora.app --timestamp \
-  --identity "$MACOS_APP_STORE_APPLICATION_IDENTITY" \
+  --keychain "$MACOS_SIGNING_KEYCHAIN" --identity "$MACOS_APP_STORE_APPLICATION_IDENTITY" \
   --app-store-profile "$MACOS_APP_STORE_PROFILE_PATH" \
   --app-store-build-number "$build_number"

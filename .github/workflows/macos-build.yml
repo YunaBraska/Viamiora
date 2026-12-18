@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@bcd7acc3a3a691afe159e5bd1c0f5630b74cfc16
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
     with:
       ref: ${{ inputs.ref }}
       version: ${{ inputs.version }}
@@ -76,7 +76,7 @@ jobs:
             printf 'A Developer ID identity and notary profile are required to release Viamiora.\n' >&2
             exit 1
           }
-          set -- --identity "$MACOS_SIGNING_IDENTITY" --timestamp
+          set -- --identity "$MACOS_SIGNING_IDENTITY" --keychain "${MACOS_SIGNING_KEYCHAIN:?Missing signing keychain}" --timestamp
         fi
         python3 tools/package_macos.py --app build/viamiora.app \
           --qt "$VIAMIORA_QT" \
@@ -92,7 +92,7 @@ jobs:
         if [ "$notarize" = true ]; then
           ditto -c -k --keepParent "$bundle" "$RUNNER_TEMP/viamiora-notary.zip"
           xcrun notarytool submit "$RUNNER_TEMP/viamiora-notary.zip" \
-            --keychain-profile "$MACOS_NOTARY_PROFILE" --wait --timeout 90m \
+            --keychain-profile "$MACOS_NOTARY_PROFILE" --keychain "$MACOS_SIGNING_KEYCHAIN" --wait --timeout 90m \
             --output-format json > "$RUNNER_TEMP/viamiora-notary.json"
           jq -e '.status == "Accepted"' "$RUNNER_TEMP/viamiora-notary.json" >/dev/null
           xcrun stapler staple "$bundle"

@@ -29,6 +29,7 @@ def main() -> int:
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--qt", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--keychain", type=Path, help="Keychain containing the signing identity")
     parser.add_argument("--identity", default="-", help="Codesign identity; '-' signs a local test package")
     parser.add_argument("--timestamp", action="store_true", help="Request an Apple timestamp for Developer ID signing")
     parser.add_argument("--local-test", action="store_true",
@@ -36,6 +37,8 @@ def main() -> int:
     parser.add_argument("--app-store-profile", type=Path, help="Mac App Store provisioning profile")
     parser.add_argument("--app-store-build-number", help="Numeric App Store build number")
     args = parser.parse_args()
+    if args.keychain and (not args.keychain.is_file() or args.identity == "-"):
+        parser.error("--keychain requires an existing keychain and a signing identity")
     source = args.app.resolve()
     qt = args.qt.resolve()
     output = args.output.absolute()
@@ -141,6 +144,8 @@ def main() -> int:
             (resources / "LOCAL_TEST_ONLY").write_text("This package is for local smoke testing.\n")
 
         signature = ["codesign", "--force", "--sign", args.identity, "--options", "runtime"]
+        if args.keychain:
+            signature.extend(["--keychain", str(args.keychain)])
         if args.timestamp:
             signature.append("--timestamp")
         for framework in sorted((output / "Contents/Frameworks").glob("*.framework")):
