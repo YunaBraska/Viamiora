@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@e61db0913db7a3054a7e32a979e142d43e593afb
     with:
       ref: ${{ inputs.ref }}
       version: ${{ inputs.version }}

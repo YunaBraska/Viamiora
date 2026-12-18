@@ -1,7 +1,6 @@
 name: "🔍 CI · Pull Request"
 
 on:
-  workflow_call:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
@@ -21,29 +20,45 @@ concurrency:
 jobs:
   draft:
     if: github.event.pull_request.draft
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_draft.yml@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_draft.yml@e61db0913db7a3054a7e32a979e142d43e593afb
 
-  changes:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+  scope:
+    if: github.event.pull_request.draft != true
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@e61db0913db7a3054a7e32a979e142d43e593afb
+    with:
+      checks: |
+        credentials CMakeLists.txt tools/qt-version cmake/CredentialStore.cmake src/CredentialStore* src/SystemContacts* tests/CredentialStoreTest.* tests/SystemContactsLinuxTest.cpp .github/workflows/credential-store.yml
 
-  version:
-    needs: changes
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.result != 'failure' && needs.changes.outputs.docs_only != 'true' }}
-    runs-on: ubuntu-24.04
-    outputs:
-      value: ${{ steps.version.outputs.version }}-SNAPSHOT
-    steps:
-      - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+  pages:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'pages')
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_product_pages.yml@e61db0913db7a3054a7e32a979e142d43e593afb
+    with:
+      publish: false
 
   build:
-    needs: version
-    # On main the PR-only scope check is skipped, but a successful version still requires both builds.
-    if: ${{ !cancelled() && needs.version.result == 'success' }}
-    uses: ./.github/workflows/macos-build.yml
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'build')
+    uses: ./.github/workflows/verify.yml
     with:
-      # Use the same revision as the local reusable workflow, including main on PRs.
-      ref: ${{ github.sha }}
-      version: ${{ needs.version.outputs.value }}
       verify_custom_qt: ${{ inputs.verify_custom_qt == true }}
+
+  credentials:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'credentials')
+    uses: ./.github/workflows/credential-store.yml
+
+  ci:
+    name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'CI' || 'Verification' }}
+    needs: [scope, pages, build, credentials]
+    if: always() && github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: YunaBraska/YunaBraska/.github/actions/app-check@e61db0913db7a3054a7e32a979e142d43e593afb
+        with:
+          results: ${{ toJSON(needs) }}

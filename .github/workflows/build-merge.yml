@@ -20,11 +20,11 @@ concurrency:
 
 jobs:
   build:
-    uses: ./.github/workflows/build-pr.yml
+    uses: ./.github/workflows/verify.yml
 
   testflight:
     needs: build
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_apple_testflight.yml@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_apple_testflight.yml@e61db0913db7a3054a7e32a979e142d43e593afb
     with:
       app_name: Viamiora
       bundle_id: berlin.yuna.viamiora
