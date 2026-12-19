@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@13000e1173dcb4fb7454ba1edb26551be96fea99
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
         with:
           release: ${{ !inputs.package_only && (inputs.force && 'force' || 'auto') || '' }}
 
@@ -60,7 +60,7 @@ jobs:
     if: ${{ !inputs.package_only && needs.version.outputs.publish == 'true' }}
     permissions:
       contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@13000e1173dcb4fb7454ba1edb26551be96fea99
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       artifact_name: release-macos-ARM64
       commit_sha: ${{ github.sha }}

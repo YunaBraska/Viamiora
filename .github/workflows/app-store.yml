@@ -14,11 +14,11 @@ jobs:
       date: ${{ steps.version.outputs.version }}
     steps:
       - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@13000e1173dcb4fb7454ba1edb26551be96fea99
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
 
   package:
     needs: version
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@13000e1173dcb4fb7454ba1edb26551be96fea99
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       app_name: Viamiora
       bundle_id: berlin.yuna.viamiora
