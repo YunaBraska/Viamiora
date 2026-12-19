@@ -1,0 +1,28 @@
+name: Verify macOS snapshot
+
+on:
+  workflow_call:
+    inputs:
+      verify_custom_qt:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      value: ${{ steps.version.outputs.version }}-SNAPSHOT
+    steps:
+      - id: version
+        uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
+
+  build:
+    needs: version
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ needs.version.outputs.value }}
+      verify_custom_qt: ${{ inputs.verify_custom_qt == true }}

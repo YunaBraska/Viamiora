@@ -8,12 +8,8 @@ Viamiora is an independent macOS app for scheduling and joining Mividas meetings
 
 Requires macOS, CMake 3.24+, Ninja, and Qt 6.11+ with Quick, Quick Controls, Network, Concurrent, WebView, Linguist Tools, and Test. CI uses the official Qt 6.12.1 macOS kit.
 
-```sh
-cmake -S . -B build -G Ninja
-cmake --build build
-ctest --test-dir build --output-on-failure
-open build/viamiora.app
-```
+On macOS, use `make build`, `make test`, `make run`, `make check` (full local checks) or `make package` (local package only).
+Set `VIAMIORA_QT` to the Qt kit prefix if `qtpaths` is not on your path.
 
 Local builds derive the current UTC date version. CI passes the same date as `-SNAPSHOT` for merge builds and the stable date for a public release.
 

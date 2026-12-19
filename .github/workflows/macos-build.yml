@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@4ab666f0e6e6444a2eacd9351ccdc1afa24f6eeb
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
     with:
       ref: ${{ inputs.ref }}
       version: ${{ inputs.version }}
@@ -52,20 +52,8 @@ jobs:
         ninja --version
         qt=$(sh scripts/prepare-qt.sh "$GITHUB_WORKSPACE/.cache/Qt")
         echo "VIAMIORA_QT=$qt" >> "$GITHUB_ENV"
-      build_command: |
-        set -eu
-        set --
-        if [ "${{ inputs.universal }}" = true ]; then
-          set -- '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
-        fi
-        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_PREFIX_PATH="$VIAMIORA_QT" \
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=ON \
-          -DVIAMIORA_VERSION="$VERSION" "$@"
-        cmake --build build
-      test_command: |
-        set -eu
-        ctest --test-dir build --output-on-failure
+      build_command: make build VIAMIORA_VERSION="$VERSION" UNIVERSAL=${{ inputs.universal }}
+      test_command: ctest --test-dir build --output-on-failure
       package_command: |
         set -eu
         bundle=build/package/Viamiora.app
