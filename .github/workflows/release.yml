@@ -4,64 +4,27 @@ name: "🏷️ CD · Release"
 on:
   workflow_dispatch:
     inputs:
+      macos_preflight:
+        description: Sign and test on macOS without publishing or uploading to TestFlight.
+        type: boolean
+        default: false
       force:
         description: Release unchanged source without replacing an existing version.
         type: boolean
         default: false
-      package_only:
-        description: Test the universal macOS package without signing secrets or a public release.
-        type: boolean
-        default: false
 
 permissions:
-  contents: read
+  actions: read
+  contents: write
 
 concurrency:
-  group: viamiora-release-${{ github.ref }}
-  cancel-in-progress: false
+  group: app-delivery
+  queue: max
 
 jobs:
-  version:
-    if: github.ref == 'refs/heads/main' || inputs.package_only
-    runs-on: ubuntu-24.04
-    outputs:
-      value: ${{ steps.version.outputs.version }}
-      publish: ${{ steps.version.outputs.release }}
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: version
-        uses: YunaBraska/YunaBraska/.github/actions/app-version@2962de4ffc9976f6ed2681a8dd056090b2886645
-        with:
-          release: ${{ !inputs.package_only && (inputs.force && 'force' || 'auto') || '' }}
-
-  package:
-    needs: version
-    if: inputs.package_only || needs.version.outputs.publish == 'true'
-    uses: ./.github/workflows/macos-build.yml
+  delivery:
+    uses: ./.github/workflows/delivery.yml
     with:
-      ref: ${{ github.sha }}
-      version: ${{ needs.version.outputs.value }}
-      universal: true
-      notarize: ${{ !inputs.package_only }}
-    secrets:
-      MACOS_SIGNING_CERTIFICATE: ${{ !inputs.package_only && secrets.MACOS_SIGNING_CERTIFICATE || '' }}
-      MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ !inputs.package_only && secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD || '' }}
-      MACOS_NOTARY_KEY: ${{ !inputs.package_only && secrets.MACOS_NOTARY_KEY || '' }}
-      MACOS_NOTARY_KEY_ID: ${{ !inputs.package_only && secrets.MACOS_NOTARY_KEY_ID || '' }}
-      MACOS_NOTARY_ISSUER_ID: ${{ !inputs.package_only && secrets.MACOS_NOTARY_ISSUER_ID || '' }}
-
-  release:
-    needs:
-      - version
-      - package
-    if: ${{ !inputs.package_only && needs.version.outputs.publish == 'true' }}
-    permissions:
-      contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_github_create_release.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
-    with:
-      artifact_name: release-macos-ARM64
-      commit_sha: ${{ github.sha }}
-      version: ${{ needs.version.outputs.value }}
+      mode: ${{ inputs.macos_preflight && 'preflight' || 'release' }}
+      force: ${{ inputs.force }}
+    secrets: inherit
