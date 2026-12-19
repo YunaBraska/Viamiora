@@ -1,0 +1,44 @@
+name: Build and deliver app
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        required: true
+      force:
+        type: boolean
+
+jobs:
+  plan:
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@c8f909cc0d89594f240a8e05208490d5417f9e70
+    with:
+      mode: ${{ inputs.mode }}
+      force: ${{ inputs.force }}
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.mode != ''
+    uses: ./.github/workflows/macos-build.yml
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ needs.plan.outputs.mode == 'snapshot' && format('{0}-SNAPSHOT', needs.plan.outputs.version) || needs.plan.outputs.version }}
+      universal: ${{ needs.plan.outputs.mode != 'snapshot' }}
+      notarize: ${{ needs.plan.outputs.mode != 'snapshot' }}
+    secrets:
+      MACOS_SIGNING_CERTIFICATE: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_SIGNING_CERTIFICATE || '' }}
+      MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD || '' }}
+      MACOS_NOTARY_KEY: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_NOTARY_KEY || '' }}
+      MACOS_NOTARY_KEY_ID: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_NOTARY_KEY_ID || '' }}
+      MACOS_NOTARY_ISSUER_ID: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_NOTARY_ISSUER_ID || '' }}
+
+  delivery:
+    needs: [plan, build]
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@c8f909cc0d89594f240a8e05208490d5417f9e70
+    with:
+      mode: ${{ needs.plan.outputs.mode }}
+      version: ${{ needs.plan.outputs.version }}
+      app_name: Viamiora
+      bundle_id: berlin.yuna.viamiora
+      artifact_name: release-macos-ARM64
+    secrets: inherit
