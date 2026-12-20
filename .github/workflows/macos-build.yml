@@ -3,10 +3,6 @@ name: "🍎 CI · Viamiora macOS Build"
 on:
   workflow_call:
     inputs:
-      ref:
-        description: Tested source revision.
-        required: true
-        type: string
       version:
         description: Date SemVer embedded in the build.
         required: true
@@ -15,14 +11,9 @@ on:
         description: Rebuild and launch a second local package with modified QtWebView.
         type: boolean
         default: false
-      universal:
-        description: Build a single package for Apple Silicon and Intel.
+      distribution:
+        description: Build, sign and notarize a universal macOS package.
         type: boolean
-        default: false
-      notarize:
-        description: Require Developer ID signing and notarization for a public package.
-        type: boolean
-        default: false
     secrets:
       MACOS_SIGNING_CERTIFICATE:
         required: false
@@ -40,11 +31,11 @@ permissions:
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@2962de4ffc9976f6ed2681a8dd056090b2886645
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
     with:
-      ref: ${{ inputs.ref }}
+      ref: ${{ github.sha }}
       version: ${{ inputs.version }}
-      runners: ${{ inputs.universal && '["macos-latest"]' || '["macos-latest", "macos-15-intel"]' }}
+      runners: ${{ inputs.distribution && '["macos-latest"]' || '["macos-latest", "macos-15-intel"]' }}
       prepare_command: |
         set -eu
         # Both macOS runners already provide CMake and Ninja. Do not upgrade them through Homebrew.
@@ -52,12 +43,12 @@ jobs:
         ninja --version
         qt=$(sh scripts/prepare-qt.sh "$GITHUB_WORKSPACE/.cache/Qt")
         echo "VIAMIORA_QT=$qt" >> "$GITHUB_ENV"
-      build_command: make build VIAMIORA_VERSION="$VERSION" UNIVERSAL=${{ inputs.universal }}
+      build_command: make build VIAMIORA_VERSION="$VERSION" UNIVERSAL=${{ inputs.distribution }}
       test_command: ctest --test-dir build --output-on-failure
       package_command: |
         set -eu
         bundle=build/package/Viamiora.app
-        notarize=${{ inputs.notarize }}
+        notarize=${{ inputs.distribution }}
         set -- --local-test
         if [ "$notarize" = true ]; then
           test "${MACOS_SIGNING_IDENTITY:-}" != - && test -n "${MACOS_SIGNING_IDENTITY:-}" && test -n "${MACOS_NOTARY_PROFILE:-}" || {
@@ -73,11 +64,9 @@ jobs:
         python3 tools/smoke_macos_bundle.py "$bundle"
         mkdir -p build/release
         archive_name="Viamiora-${VERSION}-macos.zip"
-        if [ "${{ inputs.universal }}" = true ]; then
+        if [ "$notarize" = true ]; then
           python3 tools/check_macos_bundle.py "$bundle" --require-signature --require-universal
           archive_name="Viamiora-${VERSION}-macos-universal.zip"
-        fi
-        if [ "$notarize" = true ]; then
           ditto -c -k --keepParent "$bundle" "$RUNNER_TEMP/viamiora-notary.zip"
           xcrun notarytool submit "$RUNNER_TEMP/viamiora-notary.zip" \
             --keychain-profile "$MACOS_NOTARY_PROFILE" --keychain "$MACOS_SIGNING_KEYCHAIN" --wait --timeout 90m \
