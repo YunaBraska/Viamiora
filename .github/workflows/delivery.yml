@@ -11,7 +11,7 @@ on:
 
 jobs:
   plan:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@210d68c222310ba7427628e80eb1ddb8ea3f2a42
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
@@ -21,10 +21,8 @@ jobs:
     if: needs.plan.outputs.mode != ''
     uses: ./.github/workflows/macos-build.yml
     with:
-      ref: ${{ github.sha }}
       version: ${{ needs.plan.outputs.mode == 'snapshot' && format('{0}-SNAPSHOT', needs.plan.outputs.version) || needs.plan.outputs.version }}
-      universal: ${{ needs.plan.outputs.mode != 'snapshot' }}
-      notarize: ${{ needs.plan.outputs.mode != 'snapshot' }}
+      distribution: ${{ needs.plan.outputs.mode != 'snapshot' }}
     secrets:
       MACOS_SIGNING_CERTIFICATE: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_SIGNING_CERTIFICATE || '' }}
       MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD || '' }}
@@ -34,7 +32,7 @@ jobs:
 
   delivery:
     needs: [plan, build]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@210d68c222310ba7427628e80eb1ddb8ea3f2a42
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@eb15ff5e81ce5a958687e52c0c53bba8d436f25b
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}
