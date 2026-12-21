@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@ecf1d8ef76ddc6986e3351327e1f543ac4f8cca2
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
     with:
       ref: ${{ github.sha }}
       version: ${{ inputs.version }}
@@ -83,9 +83,7 @@ jobs:
         if [ "${{ inputs.verify_custom_qt }}" = true ] && [ "$(uname -m)" = arm64 ]; then
           sh scripts/verify-custom-qt.sh "$VIAMIORA_QT"
         fi
-      cache_paths: |
-        .cache/Qt
-        build/compiler-cache
+      cache_paths: .cache/Qt
       cache_inputs: '["CMakeLists.txt", "tools/aqt-sha1.ini", "tools/qt-version", "tools/requirements.txt", "scripts/prepare-qt.sh", "tools/package_macos.py"]'
       package_paths: |
         build/release/*.zip
