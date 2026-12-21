@@ -87,6 +87,7 @@ int main(int argc, char *argv[]) {
     const auto version = configureUpdates(*updates);
     if (!version.isEmpty()) {
         initial.insert(QStringLiteral("updateAction"), QVariant::fromValue(updates));
+        qInfo("Viamiora: signed updates ready");
         dependencies.append(QVariantMap{
             {QStringLiteral("name"), QStringLiteral("Sparkle")},
             {QStringLiteral("version"), version},

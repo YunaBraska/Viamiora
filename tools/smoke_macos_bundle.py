@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Start a packaged app through LaunchServices and verify its QML imports."""
+"""Start the package through LaunchServices and verify QML and bundled updates."""
+
+from __future__ import annotations
 
 import argparse
 import subprocess
@@ -24,6 +26,7 @@ def main() -> int:
     parser.add_argument("--expect-stderr", help="Require this line from the running app")
     args = parser.parse_args()
     bundle = args.bundle.resolve()
+    updates = (bundle / "Contents/Frameworks/Sparkle.framework").is_dir()
     executable = bundle / "Contents/MacOS/viamiora"
     if not executable.is_file():
         parser.error("bundle has no executable")
@@ -43,6 +46,8 @@ def main() -> int:
                     if any(term in output for term in ("Library not loaded", "module is not installed",
                                                        "plugin cannot be loaded")):
                         raise RuntimeError("packaged QML or Qt plugin failed to load")
+                    if updates and "Viamiora: signed updates ready" not in output:
+                        raise RuntimeError("bundled Sparkle updater did not start")
                     if args.expect_stderr and args.expect_stderr not in output.splitlines():
                         raise RuntimeError("packaged app did not emit the expected stderr line")
                     print("Packaged Viamiora opened with its bundled Basic controls.")
