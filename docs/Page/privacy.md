@@ -23,8 +23,13 @@ description: How Viamiora handles portal, calendar and contact data on your Mac.
 </section>
 
 <section class="section">
+  <h2>Direct download updates</h2>
+  <p>In the direct Mac edition, choose About → Check for updates. If you opt in to weekly checks, Sparkle also checks GitHub in the background. GitHub receives connection information such as your IP address. Meeting details and portal credentials are not sent. Installing an update requires your confirmation. The App Store edition uses Apple's update service instead.</p>
+</section>
+
+<section class="section">
   <h2>Local data and support</h2>
   <p>Portal settings, appearance choices and manually entered participant addresses are stored locally on your Mac. System contacts are not copied into that local address cache. You can remove portal accounts and uninstall Viamiora at any time.</p>
   <p>For help, open an issue through <a href="{{ site.support }}">Viamiora support</a>. Do not include credentials, joining links or other private meeting information in a public issue.</p>
-  <p>Updated 17 December 2026.</p>
+  <p>Updated 21 December 2026.</p>
 </section>

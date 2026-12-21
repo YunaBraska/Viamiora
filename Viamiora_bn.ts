@@ -654,6 +654,11 @@
         <translation>Viamiora পরিচিতি</translation>
     </message>
     <message>
+        <location filename="qml/Main.qml" line="1795"/>
+        <source>Check for updates…</source>
+        <translation>আপডেট আছে কি না দেখুন…</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1786"/>
         <source>Installation options</source>
         <translation>ইনস্টল করার বিকল্প</translation>

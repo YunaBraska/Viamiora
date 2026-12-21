@@ -654,6 +654,11 @@
         <translation>アボット Viamiora</translation>
     </message>
     <message>
+        <location filename="qml/Main.qml" line="1795"/>
+        <source>Check for updates…</source>
+        <translation>アップデートを確認…</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1786"/>
         <source>Installation options</source>
         <translation>インストール方法</translation>

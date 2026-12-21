@@ -654,6 +654,11 @@
         <translation>О Viamiora</translation>
     </message>
     <message>
+        <location filename="qml/Main.qml" line="1795"/>
+        <source>Check for updates…</source>
+        <translation>Проверить обновления…</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1786"/>
         <source>Installation options</source>
         <translation>Варианты установки</translation>

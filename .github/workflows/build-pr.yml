@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   scope:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
     with:
       checks: |
         credentials CMakeLists.txt tools/qt-version cmake/CredentialStore.cmake src/CredentialStore* src/SystemContacts* tests/CredentialStoreTest.* tests/SystemContactsLinuxTest.cpp .github/workflows/credential-store.yml
@@ -28,7 +28,7 @@ jobs:
   version:
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'build')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
 
   build:
     needs: version
@@ -49,6 +49,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: YunaBraska/YunaBraska/.github/actions/app-check@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+      - uses: YunaBraska/YunaBraska/.github/actions/app-check@dc65b28eea10f392e925d6655a0a5cf457c531c5
         with:
           results: ${{ toJSON(needs) }}

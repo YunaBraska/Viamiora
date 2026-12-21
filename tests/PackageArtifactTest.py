@@ -26,6 +26,13 @@ with tempfile.TemporaryDirectory(prefix="viamiora-package-test-") as directory:
     broken = Path(directory) / "Viamiora.app"
     shutil.copytree(bundle, broken, symlinks=True)
     info_path = broken / "Contents/Info.plist"
+    original = info_path.read_bytes()
+    with info_path.open("wb") as stream:
+        plistlib.dump({**info, "SUFeedURL": "https://example.invalid/appcast.xml"}, stream)
+    result = subprocess.run([sys.executable, str(checker), str(broken)], capture_output=True, text=True)
+    if result.returncode == 0 or "unexpected update channel" not in result.stderr:
+        raise SystemExit("Package gate did not reject an untrusted update feed")
+    info_path.write_bytes(original)
     with info_path.open("rb") as stream:
         info = plistlib.load(stream)
     info["CFBundleShortVersionString"] = f"{info['CFBundleVersion']}-SNAPSHOT"

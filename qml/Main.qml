@@ -21,6 +21,7 @@ ApplicationWindow {
     required property SystemContacts systemContacts
     required property var externalDependencies
     required property string appVersion
+    property var updateAction: null
     readonly property WebView browserView: browserLoader.item as WebView
     objectName: "viamioraWindow"
     visible: true
@@ -1789,6 +1790,11 @@ ApplicationWindow {
                         Image { source: "assets/app-icon.png"; sourceSize.width: 96; sourceSize.height: 96; Layout.preferredWidth: 96; Layout.preferredHeight: 96; fillMode: Image.PreserveAspectFit }
                     }
                     SelectableText { text: qsTr("Version ") + appWindow.appVersion; color: appWindow.muted }
+                    LinkAction {
+                        visible: appWindow.updateAction !== null
+                        text: qsTr("Check for updates…")
+                        onClicked: appWindow.updateAction.trigger()
+                    }
                     LinkAction { text: qsTr("Installation options") + " ↗"; onClicked: Qt.openUrlExternally("https://yunabraska.github.io/Viamiora/install.html") }
                     LinkAction { text: qsTr("Privacy policy") + " ↗"; onClicked: Qt.openUrlExternally("https://yunabraska.github.io/Viamiora/privacy.html") }
                     LinkAction { text: "GitHub ↗"; onClicked: Qt.openUrlExternally("https://github.com/YunaBraska/Viamiora") }

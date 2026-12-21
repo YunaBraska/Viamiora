@@ -654,6 +654,11 @@
         <translation>Về Viamiora</translation>
     </message>
     <message>
+        <location filename="qml/Main.qml" line="1795"/>
+        <source>Check for updates…</source>
+        <translation>Kiểm tra bản cập nhật…</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1786"/>
         <source>Installation options</source>
         <translation>Tùy chọn cài đặt</translation>

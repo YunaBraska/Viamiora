@@ -654,6 +654,11 @@
         <translation>حول Viamiora</translation>
     </message>
     <message>
+        <location filename="qml/Main.qml" line="1795"/>
+        <source>Check for updates…</source>
+        <translation>التحقق من وجود تحديثات…</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1786"/>
         <source>Installation options</source>
         <translation>خيارات التثبيت</translation>
