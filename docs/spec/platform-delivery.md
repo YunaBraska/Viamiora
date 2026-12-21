@@ -37,14 +37,14 @@ To use your own compatible SDK instead, follow the README's CMake build with its
 
 | Channel | Update mechanism to qualify |
 | --- | --- |
-| Direct macOS | [Sparkle 2](https://sparkle-project.org/documentation/) is a candidate after Developer ID signing, notarization, a signed HTTPS feed, and installed update and rollback tests. |
+| Direct macOS | [Sparkle 2](https://sparkle-project.org/documentation/) checks the signed universal feed via About and optionally once a week. Installation requires confirmation. Test installed upgrades and recovery separately. |
 | Apple stores | Store-managed updates. Test signed packages and device media before submission. Store builds must not contain a direct-download updater. |
 | Windows | Store-managed updates or a signed MSIX with a tested [App Installer feed](https://learn.microsoft.com/en-us/windows/msix/app-installer/auto-update-and-repair--overview). |
 | Android and Linux | Play-managed Android updates or a separately tested, signed direct distribution channel. Choose the channel before adding an updater. |
 
 The [Podlord release pattern](https://github.com/YunaBraska/podlord/blob/main/docs/release-channels.md) separates source qualification, direct downloads, and store submission. Viamiora uses the shared C++ macOS build for pull requests and main snapshots on native Apple Silicon and Intel runners. Snapshots are private CI artifacts. The weekly release workflow builds one universal app, signs it with Developer ID, notarizes and staples it, then creates the matching GitHub release only after every check succeeds.
 
-The release workflow needs repository secrets `MACOS_SIGNING_CERTIFICATE`, `MACOS_SIGNING_CERTIFICATE_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, and `MACOS_NOTARY_ISSUER_ID`. It refuses to create a distribution artifact without them. No credential values belong in the repository.
+The release workflow needs repository secrets `MACOS_SIGNING_CERTIFICATE`, `MACOS_SIGNING_CERTIFICATE_PASSWORD`, `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER_ID` and `MACOS_UPDATE_PRIVATE_KEY`. The repository variable `MACOS_UPDATE_PUBLIC_KEY` must match. The direct Mac package embeds the public key and the SDK license. Only publish `appcast-macos-universal.xml` with its verified ZIP.
 
 App merges and manual Snapshot runs on `main` send a signed build to TestFlight
 after both native builds pass. They do not publish a release or submit it for review.
@@ -66,7 +66,7 @@ release or uploading to Apple.
 | Saved login after upgrade | A local rebuild could not silently read a disposable Keychain item even with the same signing identity, designated requirement and path. Verify autofill across two release-signed builds. |
 | Product completion | The app discovers bundled translations. New messages fall back to English until reviewed. Local HTTPS tests cover invitation changes and rescheduling. One live reschedule succeeded. Verify the invitation checks on a supported test portal. |
 | Other platforms and media | Native adapters and responsive layouts are missing. The macOS video check reached camera preview and the waiting room, but microphone audio and other platforms need installed-app tests. |
-| Release automation | Pull requests and main snapshots use the shared C++ macOS build. The first hosted signed release still needs to prove Developer ID signing, notarization, stapling, and the installed-app smoke test. An update feed, installed upgrade, rollback, and Homebrew cask publication are deliberately deferred until that release exists. |
+| Release automation | Verify the direct package on both architectures. Test the first installed upgrade and manual recovery once a signed baseline exists. Homebrew requires the first public release. |
 
 Syft identifies the app bundle but not its embedded Qt frameworks as packages, so a zero-finding Grype scan is not evidence that Qt is vulnerability-free. Check Qt's advisories against the exact bundled version before distribution.
 

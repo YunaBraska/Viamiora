@@ -15,7 +15,7 @@ qt=$(sh scripts/prepare-qt.sh "$RUNNER_TEMP/Qt")
 cmake -S . -B build-store -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 \
   -DCMAKE_OSX_ARCHITECTURES='arm64;x86_64' -DBUILD_TESTING=OFF \
-  -DVIAMIORA_VERSION="$version"
+  -DVIAMIORA_VERSION="$version" -DSPARKLE_ROOT=
 cmake --build build-store --parallel 4
 python3 tools/package_macos.py --app build-store/viamiora.app \
   --qt "$qt" --output dist/app-store/Viamiora.app --timestamp \

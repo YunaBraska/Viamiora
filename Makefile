@@ -6,6 +6,7 @@ BUNDLE := build/package-$(shell uuidgen)/Viamiora.app
 build:
 	cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
 		-DCMAKE_PREFIX_PATH="$(VIAMIORA_QT)" \
+		-DSPARKLE_ROOT="$$SPARKLE_ROOT" \
 		$(if $(VIAMIORA_VERSION),-DVIAMIORA_VERSION="$$VIAMIORA_VERSION") \
 		$(if $(filter true,$(UNIVERSAL)),'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64')
 	cmake --build build

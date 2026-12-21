@@ -15,6 +15,8 @@ on:
         description: Build, sign and notarize a universal macOS package.
         type: boolean
     secrets:
+      MACOS_UPDATE_PRIVATE_KEY:
+        required: false
       MACOS_SIGNING_CERTIFICATE:
         required: false
       MACOS_SIGNING_CERTIFICATE_PASSWORD:
@@ -31,10 +33,12 @@ permissions:
 
 jobs:
   build:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@8b16fd5c026ad90c90c6a5c8ec26b937259c018a
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@0602161deda6070815331fc89c8def3ef9157e71
     with:
       ref: ${{ github.sha }}
       version: ${{ inputs.version }}
+      sign_updates: ${{ inputs.distribution }}
+      update_public_key: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
       runners: ${{ inputs.distribution && '["macos-latest"]' || '["macos-latest", "macos-15-intel"]' }}
       prepare_command: |
         set -eu
@@ -47,6 +51,8 @@ jobs:
       test_command: ctest --test-dir build --output-on-failure
       package_command: |
         set -eu
+        update_key=${UPDATE_PRIVATE_KEY:-}
+        unset UPDATE_PRIVATE_KEY
         bundle=build/package/Viamiora.app
         notarize=${{ inputs.distribution }}
         set -- --local-test
@@ -78,6 +84,9 @@ jobs:
           python3 tools/check_macos_bundle.py "$bundle" --require-signature --require-distribution --require-universal
         fi
         ditto -c -k --keepParent "$bundle" "build/release/${archive_name}"
+        if [ "$notarize" = true ]; then
+          UPDATE_PRIVATE_KEY="$update_key" python3 -I "$SPARKLE_TOOL" feed "build/release/$archive_name"
+        fi
         (cd build/release && shasum -a 256 "${archive_name}" > "${archive_name}.sha256" && \
           shasum -a 256 -c "${archive_name}.sha256")
         if [ "${{ inputs.verify_custom_qt }}" = true ] && [ "$(uname -m)" = arm64 ]; then
@@ -88,9 +97,11 @@ jobs:
       package_paths: |
         build/release/*.zip
         build/release/*.sha256
+        build/release/appcast-macos-universal.xml
       report_paths: |
         build/Testing/**
     secrets:
+      UPDATE_PRIVATE_KEY: ${{ secrets.MACOS_UPDATE_PRIVATE_KEY }}
       MACOS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
       MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
       MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}

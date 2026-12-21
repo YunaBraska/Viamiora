@@ -654,6 +654,11 @@
         <translation>Viamiora Hakkında</translation>
     </message>
     <message>
+        <location filename="qml/Main.qml" line="1795"/>
+        <source>Check for updates…</source>
+        <translation>Güncellemeleri denetle…</translation>
+    </message>
+    <message>
         <location filename="qml/Main.qml" line="1786"/>
         <source>Installation options</source>
         <translation>Kurulum seçenekleri</translation>

@@ -4,6 +4,7 @@
 import argparse
 import gzip
 import hashlib
+import os
 import plistlib
 import re
 import shutil
@@ -162,6 +163,8 @@ def main() -> int:
                 entitlements.flush()
                 run(*signature, "--entitlements", entitlements.name, str(output))
         else:
+            if not args.local_test:
+                run(sys.executable, "-I", os.environ["SPARKLE_TOOL"], "embed", str(output))
             run(*signature, "--entitlements", str(ROOT / "src/Release.entitlements"), str(output))
         check = [sys.executable, str(ROOT / "tools/check_macos_bundle.py"),
                  str(output), "--require-signature"]

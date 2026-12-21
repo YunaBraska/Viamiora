@@ -63,6 +63,19 @@ def main() -> int:
     errors = []
     if info.get("CFBundleIdentifier") != "berlin.yuna.viamiora":
         errors.append("bundle identifier is not berlin.yuna.viamiora")
+    framework = contents / "Frameworks/Sparkle.framework"
+    if "SUFeedURL" in info or "SUPublicEDKey" in info or framework.exists() or args.require_distribution:
+        if (args.require_app_store or not (framework / "Sparkle").is_file()
+                or not (contents / "Resources/Sparkle-LICENSE.txt").is_file()
+                or info.get("SUFeedURL") != "https://github.com/YunaBraska/Viamiora/releases/latest/download/appcast-macos-universal.xml"
+                or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", info.get("SUPublicEDKey", ""))
+                or info.get("SURequireSignedFeed") is not True
+                or info.get("SUVerifyUpdateBeforeExtraction") is not True
+                or info.get("SUAllowsAutomaticUpdates") is not False):
+            errors.append("unexpected update channel or missing Sparkle protection")
+        if (safe_executable and Path(safe_executable).name == safe_executable and executable.is_file()
+                and b"SPUStandardUpdaterController" not in executable.read_bytes()):
+            errors.append("missing update controller in the direct executable")
     if info.get("CFBundlePackageType") != "APPL":
         errors.append("CFBundlePackageType must be APPL for a macOS application")
     if not safe_executable or Path(safe_executable).name != safe_executable:

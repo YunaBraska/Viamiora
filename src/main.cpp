@@ -16,6 +16,11 @@
 #include <QVariantMap>
 #include <QtWebView>
 
+#ifdef VIAMIORA_SPARKLE
+#include <QAction>
+QString configureUpdates(QAction &check);
+#endif
+
 int main(int argc, char *argv[]) {
     QtWebView::initialize();
     QGuiApplication app(argc, argv);
@@ -60,7 +65,12 @@ int main(int argc, char *argv[]) {
         engine.retranslate();
         meetingStatus.retranslate();
     });
-    engine.setInitialProperties(QVariantMap{
+    QVariantList dependencies{QVariantMap{
+        {QStringLiteral("name"), QStringLiteral("Qt")},
+        {QStringLiteral("version"), QStringLiteral(VIAMIORA_QT_VERSION)},
+        {QStringLiteral("license"), QStringLiteral("LGPL-3.0-only")},
+        {QStringLiteral("url"), QStringLiteral("https://www.qt.io/licensing/")}}};
+    QVariantMap initial{
         {QStringLiteral("contactStore"), QVariant::fromValue(&contacts)},
         {QStringLiteral("clipboardService"), QVariant::fromValue(&clipboard)},
         {QStringLiteral("brandingService"), QVariant::fromValue(&branding)},
@@ -70,14 +80,22 @@ int main(int argc, char *argv[]) {
         {QStringLiteral("portalConfig"), QVariant::fromValue(&portal)},
         {QStringLiteral("portalSession"), QVariant::fromValue(&portalSession)},
         {QStringLiteral("systemContacts"), QVariant::fromValue(&systemContacts)},
-        {QStringLiteral("externalDependencies"), QVariantList{
-        QVariantMap{{QStringLiteral("name"), QStringLiteral("Qt")},
-                    {QStringLiteral("version"), QStringLiteral(VIAMIORA_QT_VERSION)},
-                    {QStringLiteral("license"), QStringLiteral("LGPL-3.0-only")},
-                    {QStringLiteral("url"), QStringLiteral("https://www.qt.io/licensing/")}}
-        }},
         {QStringLiteral("appVersion"), QCoreApplication::applicationVersion()}
-    });
+    };
+#ifdef VIAMIORA_SPARKLE
+    auto *updates = new QAction(&app);
+    const auto version = configureUpdates(*updates);
+    if (!version.isEmpty()) {
+        initial.insert(QStringLiteral("updateAction"), QVariant::fromValue(updates));
+        dependencies.append(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("Sparkle")},
+            {QStringLiteral("version"), version},
+            {QStringLiteral("license"), QStringLiteral("MIT")},
+            {QStringLiteral("url"), QStringLiteral("https://sparkle-project.org/")}});
+    }
+#endif
+    initial.insert(QStringLiteral("externalDependencies"), dependencies);
+    engine.setInitialProperties(initial);
     engine.loadFromModule("Viamiora", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     return app.exec();

@@ -24,6 +24,7 @@ jobs:
       version: ${{ needs.plan.outputs.mode == 'snapshot' && format('{0}-SNAPSHOT', needs.plan.outputs.version) || needs.plan.outputs.version }}
       distribution: ${{ needs.plan.outputs.mode != 'snapshot' }}
     secrets:
+      MACOS_UPDATE_PRIVATE_KEY: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_UPDATE_PRIVATE_KEY || '' }}
       MACOS_SIGNING_CERTIFICATE: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_SIGNING_CERTIFICATE || '' }}
       MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD || '' }}
       MACOS_NOTARY_KEY: ${{ needs.plan.outputs.mode != 'snapshot' && secrets.MACOS_NOTARY_KEY || '' }}
