@@ -11,7 +11,7 @@ on:
 
 jobs:
   plan:
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
@@ -33,7 +33,7 @@ jobs:
 
   delivery:
     needs: [plan, build]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}
