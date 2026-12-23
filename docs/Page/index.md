@@ -9,7 +9,7 @@ description: Schedule Mividas meetings and join them alongside supported calls f
     <p class="eyebrow">Viamiora for macOS</p>
     <h1>Find your next call and join it from your Mac.</h1>
     <p class="lead">Schedule Mividas meetings and invite people. See those meetings alongside supported calls from Apple Calendar, then join from the same list.</p>
-    <p class="actions"><a class="button" href="#preview">See the app</a><a class="button secondary" href="install.html">Release status</a></p>
+    <p class="actions"><a class="button" href="install.html">Download for Mac</a><a class="button secondary" href="#preview">See the app</a></p>
   </div>
   <figure class="hero-art showcase-shot">
     <a href="{{ '/assets/screenshots/overview.png' | relative_url }}" aria-label="View the illustrative meeting overview at full size"><img src="{{ '/assets/screenshots/overview.png' | relative_url }}" width="1200" height="840" fetchpriority="high" alt="Illustrative Viamiora overview showing a week of meetings, a search field, an active call and upcoming portal and calendar calls"></a>

@@ -22,6 +22,6 @@ description: Set up a Mividas portal, schedule meetings and join calls with Viam
     <li><a href="{{ '/help/index.html#book-a-meeting' | relative_url }}">Book and invite</a><p>Choose a meeting type, time and participants, then verify the portal confirmation.</p></li>
     <li><a href="{{ '/help/index.html#join-a-call' | relative_url }}">Join a call</a><p>Open the call in Viamiora when supported or continue in your browser.</p></li>
     <li><a href="{{ '/privacy.html' | relative_url }}">Privacy and permissions</a><p>Understand portal connections, Keychain storage, Calendar and Contacts access.</p></li>
-    <li><a href="{{ '/install.html' | relative_url }}">Availability</a><p>Check for a public Mac download.</p></li>
+    <li><a href="{{ '/install.html' | relative_url }}">Install Viamiora</a><p>Get the Mac app directly or install it with Homebrew.</p></li>
   </ul>
 </section>
