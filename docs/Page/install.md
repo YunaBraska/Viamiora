@@ -1,14 +1,11 @@
 ---
 layout: default
-title: Get Viamiora
-description: Availability and installation channels for Viamiora on macOS.
-planned_channels: [apple-store, github, homebrew]
+title: Viamiora availability
+description: Viamiora is not yet available for public download.
 ---
 
 <header class="page-heading">
-  <p class="eyebrow">Get Viamiora</p>
-  <h1>No public download yet.</h1>
-  <p>Viamiora targets macOS 14.4 and later. You need access to a Mividas portal to schedule meetings.</p>
+  <h1>Viamiora for Mac</h1>
+  <p>No public download yet.</p>
+  <a class="button secondary" href="{{ site.repository }}/releases">{% include distribution-icon.html channel="github" %} Check GitHub releases</a>
 </header>
-
-{% include distribution-plans.html %}
