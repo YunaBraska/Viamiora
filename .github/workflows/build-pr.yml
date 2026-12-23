@@ -22,7 +22,7 @@ concurrency:
 jobs:
   scope:
     name: "${{ github.event_name == 'pull_request' && format('🔎 PR #{0}', github.event.number) || '🧪 Manual' }}"
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@ef1397a016478cbfb2ff41c2749cc6ee9d56377b
     with:
       checks: |
         credentials CMakeLists.txt tools/qt-version cmake/CredentialStore.cmake src/CredentialStore* src/SystemContacts* tests/CredentialStoreTest.* tests/SystemContactsLinuxTest.cpp .github/workflows/credential-store.yml
@@ -31,7 +31,7 @@ jobs:
     name: 📅 Version · ${{ join(fromJSON(needs.scope.outputs.required || '[]'), ' + ') || 'not selected' }}
     needs: scope
     if: contains(fromJSON(needs.scope.outputs.required || '[]'), 'build')
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@ef1397a016478cbfb2ff41c2749cc6ee9d56377b
 
   build:
     name: 🧪 Build and test
