@@ -1,4 +1,5 @@
 name: "🛍️ CD · App Store Package"
+run-name: 🛍️ App Store package · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -8,10 +9,12 @@ permissions:
 
 jobs:
   version:
+    name: 📅 Version
     if: github.ref == 'refs/heads/main'
     uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
 
   package:
+    name: 📦 Package
     needs: version
     uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
     with:
