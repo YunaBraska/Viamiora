@@ -4,6 +4,8 @@ Viamiora is an independent macOS app for scheduling and joining Mividas meetings
 
 [Product page and documentation](https://yunabraska.github.io/Viamiora/)
 
+[Download Viamiora for macOS](https://yunabraska.github.io/Viamiora/install.html)
+
 ## Build locally
 
 Requires macOS, CMake 3.24+, Ninja, and Qt 6.11+ with Quick, Quick Controls, Network, Concurrent, WebView, Linguist Tools, and Test. CI uses the official Qt 6.12.1 macOS kit.
@@ -17,7 +19,7 @@ For a stable local signature, put `VIAMIORA_SIGN_IDENTITY=<installed identity>` 
 
 ## Project status
 
-macOS is the only configured platform. The source and project artwork use [Apache-2.0](LICENSE). Qt remains separately licensed. Local packaging and launch tests pass. Developer ID signing, notarization, installed media tests, and automatic updates have not passed qualification.
+macOS is the only supported platform. The public release is signed with Developer ID and notarized. The source and project artwork use [Apache-2.0](LICENSE). Qt remains separately licensed. Installed media tests and upgrades from a previous public release remain to be verified.
 
 - [Meeting journey and portal behavior](docs/spec/meeting-journey.md)
 - [Platform delivery and release gates](docs/spec/platform-delivery.md)
