@@ -19,7 +19,11 @@ static void capture() {
         auto ssl = QSslConfiguration::defaultConfiguration();
         ssl.addCaCertificate(certificates.first());
         QSslConfiguration::setDefaultConfiguration(ssl);
-        window->resize(1280, 800);
+        // Keep the real content viewport fixed through macOS window restoration and login.
+        const QSize viewport(1280, 800);
+        window->setMinimumSize(viewport);
+        window->setMaximumSize(viewport);
+        window->resize(viewport);
         const auto enter = [window](const char *name, const QString &value) {
             auto *field = window->findChild<QObject *>(name);
             if (!field || !field->setProperty("text", value)) qFatal("Missing field: %s", name);
@@ -37,11 +41,15 @@ static void capture() {
                 session->property("busy").toBool() || session->property("historicalBusy").toBool() ||
                 session->property("meetings").toList().size() != 5) return;
             poll->stop();
+            if (window->size() != viewport) window->resize(viewport);
             const auto save = [=](const QString &name) {
                 const auto image = window->grabWindow();
-                if ((image.size() != QSize(1280, 800) && image.size() != QSize(2560, 1600)) ||
-                    !image.convertToFormat(QImage::Format_RGB32).save(args[3] + "/" + name + ".png"))
-                    qFatal("Unexpected Mac screenshot size or write error");
+                qInfo() << name << "window" << window->size() << "pixels" << image.size()
+                        << "scale" << window->devicePixelRatio();
+                if (image.size() != viewport && image.size() != viewport * 2)
+                    qFatal("Expected an unscaled Mac App Store viewport");
+                if (!image.convertToFormat(QImage::Format_RGB32).save(args[3] + "/" + name + ".png"))
+                    qFatal("Cannot write the captured Mac PNG");
             };
             const auto afterFrame = [window](auto action) {
                 QObject::connect(window, &QQuickWindow::frameSwapped, window, action,

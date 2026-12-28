@@ -51,11 +51,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.log_path.with_name("missing-login-csrf").exists():
                 self.send(200, '<form><input name="username"></form>')
                 return
-            self.send(200, '<div class="login-logo"><img src="/site_media/brand.svg"></div>'
-                      '<form><input name="csrfmiddlewaretoken" value="test-csrf"></form>',
+            logo = '' if self.server.listing else '<div class="login-logo"><img src="/site_media/brand.svg"></div>'
+            self.send(200, logo + '<form><input name="csrfmiddlewaretoken" value="test-csrf"></form>',
                       headers=(("Set-Cookie", "csrftoken=test-csrf; Path=/; Secure"),))
             return
         if path == "/webapp/branding/manifest.json":
+            if self.server.listing:
+                self.send(200, '{"meta":{"name":"DEFAULT"},"images":{}}', "application/json")
+                return
             self.send(200, json.dumps({"meta": {"name": "CUSTOM", "baseColor": "#113355"},
                 "brandName": "Local portal", "images": {"logo": "/webapp/manifest-logo.png"}}),
                 "application/json")
@@ -499,8 +502,9 @@ def main():
     certificate, key, log_path, start, end, version = sys.argv[1:]
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     examples = Path(log_path).with_name("listing.json")
-    server.language = "en" if examples.exists() else "de"
-    server.meetings = json.loads(examples.read_text()) if examples.exists() else []
+    server.listing = examples.exists()
+    server.language = "en" if server.listing else "de"
+    server.meetings = json.loads(examples.read_text()) if server.listing else []
     server.rest_meeting = None
     server.source = "portal"
     server.invitations = {}
