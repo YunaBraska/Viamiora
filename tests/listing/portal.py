@@ -25,10 +25,21 @@ for index, (title, offset) in enumerate([
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     (root / "listing.json").write_text(json.dumps(meetings))
+    # Match PortalSessionTest: Qt on macOS needs a trusted CA and a separate TLS leaf.
+    ca, ca_key = root / "ca.pem", root / "ca.key"
     cert, key = root / "localhost.pem", root / "localhost.key"
+    request, extensions = root / "localhost.csr", root / "localhost.ext"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                    "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
-                    "-keyout", key, "-out", cert], check=True)
+                    "-subj", "/CN=Viamiora Local Test CA", "-addext", "basicConstraints=critical,CA:TRUE",
+                    "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-keyout", ca_key, "-out", ca], check=True)
+    subprocess.run(["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=127.0.0.1",
+                    "-keyout", key, "-out", request], check=True)
+    extensions.write_text("subjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\n"
+                          "keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n")
+    subprocess.run(["openssl", "x509", "-req", "-in", request, "-CA", ca, "-CAkey", ca_key,
+                    "-CAcreateserial", "-out", cert, "-days", "1", "-extfile", extensions], check=True)
+    subprocess.run(["openssl", "verify", "-purpose", "sslserver", "-verify_ip", "127.0.0.1",
+                    "-CAfile", ca, cert], check=True)
     version = subprocess.check_output(["plutil", "-extract", "CFBundleShortVersionString", "raw",
                                       str(app.parents[1] / "Info.plist")], text=True).strip()
     with subprocess.Popen([sys.executable, "-u", "tests/fake_portal.py", cert, key, root / "events",
@@ -36,6 +47,6 @@ with tempfile.TemporaryDirectory() as tmp:
                           stdout=subprocess.PIPE, text=True) as server:
         try:
             port = int(server.stdout.readline())
-            subprocess.run([app, str(port), cert, out], check=True, timeout=90)
+            subprocess.run([app, str(port), ca, out], check=True, timeout=90)
         finally:
             server.terminate()
