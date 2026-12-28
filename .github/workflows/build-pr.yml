@@ -6,6 +6,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
     inputs:
+      capture_listing:
+        description: Capture the Mac listing on a disposable runner without publishing
+        type: boolean
+        default: false
       verify_custom_qt:
         description: Prove a local rebuild can use a modified QtWebView.
         type: boolean
@@ -20,7 +24,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  listing:
+    if: github.event_name == 'workflow_dispatch' && inputs.capture_listing
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Capture the real meeting views with a loopback test portal
+        run: sh tests/listing/capture.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mac-listing
+          path: build-listing/images/*.png
+          if-no-files-found: error
+          retention-days: 7
+
   scope:
+    if: github.event_name != 'workflow_dispatch' || !inputs.capture_listing
     name: "${{ github.event_name == 'pull_request' && format('🔎 PR #{0}', github.event.number) || '🧪 Manual' }}"
     uses: YunaBraska/YunaBraska/.github/workflows/wc_app_changes.yml@ef1397a016478cbfb2ff41c2749cc6ee9d56377b
     with:
@@ -50,7 +72,7 @@ jobs:
   ci:
     name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'CI' || '🧪 Verification' }}
     needs: [scope, build, credentials]
-    if: always() && github.event.pull_request.draft != true
+    if: always() && github.event.pull_request.draft != true && !inputs.capture_listing
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:

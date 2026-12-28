@@ -35,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def valid_headers(self):
         return (self.headers.get("User-Agent", "").startswith(f"Viamiora/{self.server.version} ")
-                and self.headers.get("Accept-Language", "").startswith("de")
+                and self.headers.get("Accept-Language", "").startswith(self.server.language)
                 and bool(self.headers.get("Accept", "")))
 
     def do_GET(self):
@@ -498,7 +498,9 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     certificate, key, log_path, start, end, version = sys.argv[1:]
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.meetings = []
+    examples = Path(log_path).with_name("listing.json")
+    server.language = "en" if examples.exists() else "de"
+    server.meetings = json.loads(examples.read_text()) if examples.exists() else []
     server.rest_meeting = None
     server.source = "portal"
     server.invitations = {}
