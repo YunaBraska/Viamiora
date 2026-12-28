@@ -34,7 +34,7 @@ permissions:
 jobs:
   build:
     name: 🍎 macOS
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@ef1397a016478cbfb2ff41c2749cc6ee9d56377b
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_cpp_macos_build.yml@7837641843ff0ccbc8e3524e68540a3e9dc30b6b
     with:
       ref: ${{ github.sha }}
       version: ${{ inputs.version }}
