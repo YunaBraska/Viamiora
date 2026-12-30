@@ -11,12 +11,15 @@ jobs:
   version:
     name: 📅 Version
     if: github.ref == 'refs/heads/main'
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_version.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
 
   package:
     name: 📦 Package
     needs: version
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@dc65b28eea10f392e925d6655a0a5cf457c531c5
+    permissions:
+      contents: read
+      actions: read
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_macos_app_store.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
     with:
       app_name: Viamiora
       bundle_id: berlin.yuna.viamiora

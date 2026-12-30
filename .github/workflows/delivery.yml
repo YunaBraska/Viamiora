@@ -12,7 +12,7 @@ on:
 jobs:
   plan:
     name: 📋 Plan
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@ef6a515de7495f4026a95ad52f01244eff3e36d7
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_plan.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
     with:
       mode: ${{ inputs.mode }}
       force: ${{ inputs.force }}
@@ -36,7 +36,7 @@ jobs:
   delivery:
     name: 📦 Deliver
     needs: [plan, build]
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@ef6a515de7495f4026a95ad52f01244eff3e36d7
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_app_delivery.yml@b14adb9ce9f4174e30c4daa355f05dc85f902c67
     with:
       mode: ${{ needs.plan.outputs.mode }}
       version: ${{ needs.plan.outputs.version }}
